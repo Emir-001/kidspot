@@ -1,0 +1,51 @@
+version: '3.9'
+
+# KidSpot local development stack.
+# Usage:  docker compose -f infrastructure/docker-compose.yml up -d
+# Requires Docker Desktop (not installed on this machine yet).
+
+services:
+  postgres:
+    image: postgis/postgis:16-3.4
+    container_name: kidspot-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: kidspot
+      POSTGRES_PASSWORD: kidspot_dev_password
+      POSTGRES_DB: kidspot
+    ports:
+      - '5432:5432'
+    volumes:
+      - kidspot_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U kidspot -d kidspot']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: kidspot-redis
+    restart: unless-stopped
+    command: ['redis-server', '--appendonly', 'yes']
+    ports:
+      - '6379:6379'
+    volumes:
+      - kidspot_redisdata:/data
+
+  meilisearch:
+    image: getmeili/meilisearch:v1.10
+    container_name: kidspot-meilisearch
+    restart: unless-stopped
+    environment:
+      MEILI_MASTER_KEY: kidspot_dev_master_key
+      MEILI_ENV: development
+    ports:
+      - '7700:7700'
+    volumes:
+      - kidspot_meilidata:/meili_data
+
+volumes:
+  kidspot_pgdata:
+  kidspot_redisdata:
+  kidspot_meilidata:

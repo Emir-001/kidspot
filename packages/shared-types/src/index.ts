@@ -1,0 +1,179 @@
+/**
+ * KidSpot — shared API contract types.
+ * Both the NestJS API and the Flutter client (via a generated/kept-in-sync
+ * Dart model layer) should agree on these shapes.
+ */
+
+export type UserRole = 'parent' | 'venue_owner' | 'admin';
+
+export type ConsentStatus = 'not_required' | 'pending' | 'granted' | 'revoked';
+
+export type VenueStatus = 'draft' | 'pending' | 'published' | 'suspended';
+
+export type VenueType =
+  | 'restaurant'
+  | 'cafe'
+  | 'park'
+  | 'playground'
+  | 'museum'
+  | 'aquapark'
+  | 'indoor_play'
+  | 'zoo'
+  | 'library'
+  | 'other';
+
+export type PriceRange = 'free' | 'low' | 'medium' | 'high';
+
+export type ReviewStatus = 'pending' | 'published' | 'rejected';
+
+export type ModerationStatus = 'pending' | 'approved' | 'rejected';
+
+export interface User {
+  id: string;
+  email: string;
+  displayName: string | null;
+  role: UserRole;
+  locale: string;
+  /** true when the account passed the age gate (13+ or parental consent). */
+  ageVerified: boolean;
+  parentalConsent: ConsentStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface VenuePhoto {
+  id: string;
+  url: string;
+  sortOrder: number;
+  moderationStatus: ModerationStatus;
+}
+
+export interface OpeningHours {
+  /** 0 = Sunday … 6 = Saturday */
+  dayOfWeek: number;
+  opensAt: string; // "09:00"
+  closesAt: string; // "18:00"
+}
+
+export interface VenueSummary {
+  id: string;
+  name: string;
+  venueType: VenueType;
+  city: string;
+  country: string; // ISO 3166-1 alpha-2
+  ageMin: number;
+  ageMax: number;
+  priceRange: PriceRange;
+  isIndoor: boolean;
+  isOutdoor: boolean;
+  lat: number;
+  lng: number;
+  distanceMeters: number | null;
+  averageRating: number | null;
+  reviewCount: number;
+  isOpenNow: boolean | null;
+  photoUrl: string | null;
+  verified: boolean;
+}
+
+export interface VenueDetail extends VenueSummary {
+  description: string | null;
+  address: string;
+  phone: string | null;
+  website: string | null;
+  hasParking: boolean;
+  hasWc: boolean;
+  hasBabyChanging: boolean;
+  isAccessible: boolean;
+  openingHours: OpeningHours[];
+  photos: VenuePhoto[];
+  status: VenueStatus;
+}
+
+export interface Review {
+  id: string;
+  venueId: string;
+  userId: string;
+  authorName: string | null;
+  overallRating: number;
+  cleanlinessRating: number | null;
+  funRating: number | null;
+  safetyRating: number | null;
+  comment: string | null;
+  photos: string[];
+  visitDate: string | null;
+  helpfulCount: number;
+  status: ReviewStatus;
+  createdAt: string;
+}
+
+export interface Paginated<T> {
+  items: T[];
+  page: number;
+  limit: number;
+  total: number;
+  hasMore: boolean;
+}
+
+export interface ApiError {
+  statusCode: number;
+  message: string | string[];
+  error: string;
+  requestId?: string;
+}
+
+export interface VenueSearchQuery {
+  q?: string;
+  lat?: number;
+  lng?: number;
+  radiusMeters?: number;
+  age?: number;
+  venueType?: VenueType;
+  openNow?: boolean;
+  priceRange?: PriceRange;
+  page?: number;
+  limit?: number;
+}
+
+export interface CreateVenueInput {
+  name: string;
+  description?: string;
+  venueType: VenueType;
+  ageMin?: number;
+  ageMax?: number;
+  lat: number;
+  lng: number;
+  address: string;
+  city: string;
+  country: string;
+  phone?: string;
+  website?: string;
+  priceRange?: PriceRange;
+  hasParking?: boolean;
+  hasWc?: boolean;
+  hasBabyChanging?: boolean;
+  isAccessible?: boolean;
+  isIndoor?: boolean;
+  isOutdoor?: boolean;
+}
+
+export interface CreateReviewInput {
+  overallRating: number;
+  cleanlinessRating?: number;
+  funRating?: number;
+  safetyRating?: number;
+  /** Minimum 20 characters — enforced by the API and the client. */
+  comment?: string;
+  photos?: string[];
+  visitDate?: string;
+}
+
+/** Email comes from the verified JWT — never from the request body. */
+export interface AuthSyncInput {
+  displayName?: string;
+  locale?: string;
+  birthYear?: number;
+  parentalConsentToken?: string;
+}
+
+export const MIN_REVIEW_COMMENT_LENGTH = 20;

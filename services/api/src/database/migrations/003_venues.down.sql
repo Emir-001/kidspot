@@ -1,0 +1,3 @@
+DROP TABLE IF EXISTS venue_photos;
+DROP TABLE IF EXISTS venue_hours;
+DROP TABLE IF EXISTS venues;
