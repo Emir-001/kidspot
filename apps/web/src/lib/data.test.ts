@@ -56,6 +56,29 @@ describe('data layer fallback', () => {
     expect(data.items[0]).toMatchObject({ slug: 'api-mekan', citySlug: 'istanbul', district: null });
   });
 
+  it('retries with the legacy single age when the API rejects ageFrom/ageTo', async () => {
+    const empty = { items: [], page: 1, limit: 24, total: 0, hasMore: false };
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        Response.json(
+          { statusCode: 400, message: ['property ageFrom should not exist', 'property ageTo should not exist'] },
+          { status: 400 },
+        ),
+      )
+      .mockResolvedValueOnce(Response.json(empty));
+    vi.stubGlobal('fetch', fetchMock);
+    const { source } = await getVenueList({ age: '3-5' });
+    expect(source).toBe('api');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const first = new URL(fetchMock.mock.calls[0][0] as string);
+    const second = new URL(fetchMock.mock.calls[1][0] as string);
+    expect(first.searchParams.get('ageFrom')).toBe('3');
+    expect(first.searchParams.get('ageTo')).toBe('5');
+    expect(second.searchParams.get('age')).toBe('4');
+    expect(second.searchParams.has('ageFrom')).toBe(false);
+  });
+
   it('falls back to a sample venue when the API does not know the slug', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{}', { status: 404 })));
     const sample = FALLBACK_VENUES[0];

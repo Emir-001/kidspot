@@ -17,6 +17,8 @@ export interface MapVenue {
   name: string;
   lat: number;
   lng: number;
+  /** Detail page URL in the current locale. */
+  href: string;
   subtitle?: string;
 }
 
@@ -126,7 +128,7 @@ export function VenueMap({
         content.appendChild(sub);
       }
       const link = document.createElement('a');
-      const href = `/mekan/${venue.slug}`;
+      const href = venue.href;
       link.href = href;
       link.textContent = t.viewDetails;
       link.className = 'ks-popup-link';

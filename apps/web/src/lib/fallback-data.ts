@@ -6,11 +6,12 @@
  * Coordinates point at real districts only so the map looks plausible.
  * Shapes match `WebVenueDetail`, `Review` and `City` exactly.
  */
-import { AGE_RANGES } from './venue-meta';
+import { ageRangeOverlaps } from './venue-meta';
+import { distanceMeters } from './geo';
 import { isOpenAt } from './opening-hours';
 import { averageOf, categoryRatingsFromReviews } from './ratings';
 import { searchKey } from './text';
-import type { VenueFilters } from './filters';
+import { NEARBY_RADIUS_METERS, type VenueFilters } from './filters';
 import type {
   CategoryRatings,
   City,
@@ -709,11 +710,9 @@ function matchesFilters(venue: WebVenueDetail, filters: VenueFilters, now: Date)
   if (filters.city && venue.citySlug !== filters.city) return false;
   if (filters.venueType && venue.venueType !== filters.venueType) return false;
   if (filters.priceRange && venue.priceRange !== filters.priceRange) return false;
-  if (filters.age) {
-    // Same rule as the API: the band's representative age must be within the venue's range.
-    const { age } = AGE_RANGES[filters.age];
-    if (age < venue.ageMin || age > venue.ageMax) return false;
-  }
+  // Same rule as the API (`ageFrom`/`ageTo`): the venue's age range overlaps the band.
+  if (filters.age && !ageRangeOverlaps(filters.age, venue)) return false;
+  if (filters.near && distanceMeters(filters.near, venue) > NEARBY_RADIUS_METERS) return false;
   if (filters.openNow && isOpenAt(venue.openingHours, now) !== true) return false;
   if (filters.q) {
     const haystack = searchKey(
@@ -729,15 +728,24 @@ export interface FallbackQueryOptions {
   now?: Date;
 }
 
-/** Equivalent of `GET /venues` against the sample data. Sorted by rating. */
+/**
+ * Equivalent of `GET /venues` against the sample data. Sorted like the API:
+ * by distance when a location is given, then by rating.
+ */
 export function queryFallbackVenues(
   filters: VenueFilters = {},
   { limit = 24, now = new Date() }: FallbackQueryOptions = {},
 ): Paginated<WebVenueSummary> {
   const page = filters.page ?? 1;
-  const matches = FALLBACK_VENUES.filter((v) => matchesFilters(v, filters, now)).sort(
-    (a, b) => (b.averageRating ?? 0) - (a.averageRating ?? 0) || b.reviewCount - a.reviewCount,
-  );
+  const { near } = filters;
+  const matches = FALLBACK_VENUES.filter((v) => matchesFilters(v, filters, now))
+    .map((v) => (near ? { ...v, distanceMeters: Math.round(distanceMeters(near, v)) } : v))
+    .sort(
+      (a, b) =>
+        (a.distanceMeters ?? 0) - (b.distanceMeters ?? 0) ||
+        (b.averageRating ?? 0) - (a.averageRating ?? 0) ||
+        b.reviewCount - a.reviewCount,
+    );
   const start = (page - 1) * limit;
   return {
     items: matches.slice(start, start + limit).map((v) => toSummary(v, now)),

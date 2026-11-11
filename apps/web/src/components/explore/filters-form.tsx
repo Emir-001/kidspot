@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useId, type FormEvent } from 'react';
 import { Search, SlidersHorizontal } from 'lucide-react';
 import { getDictionary, type Locale } from '@/i18n';
+import { routes } from '@/i18n/routes';
 import { FILTER_URL_KEYS, parseFilters, type VenueFilters } from '@/lib/filters';
 import { AGE_RANGE_KEYS, PRICE_RANGES, VENUE_TYPES } from '@/lib/venue-meta';
 
@@ -19,7 +20,8 @@ interface FiltersFormProps {
 }
 
 function activeCount(filters: VenueFilters): number {
-  return [filters.city, filters.venueType, filters.age, filters.openNow, filters.priceRange].filter(Boolean).length;
+  return [filters.city, filters.venueType, filters.age, filters.openNow, filters.priceRange, filters.near].filter(Boolean)
+    .length;
 }
 
 /**
@@ -45,7 +47,7 @@ export function FiltersForm({ filters, cities, locale, onChange, open, onToggle 
 
   return (
     <form
-      action="/kesfet"
+      action={routes(locale).explore}
       method="get"
       role="search"
       aria-label={t.filters.title}
@@ -57,6 +59,12 @@ export function FiltersForm({ filters, cities, locale, onChange, open, onToggle 
       }}
       className="card p-4"
     >
+      {filters.near && (
+        <>
+          <input type="hidden" name={FILTER_URL_KEYS.lat} value={filters.near.lat} />
+          <input type="hidden" name={FILTER_URL_KEYS.lng} value={filters.near.lng} />
+        </>
+      )}
       <div className="flex gap-2">
         <div className="relative flex-1">
           <label htmlFor={`${id}-q`} className="sr-only">
@@ -183,7 +191,7 @@ export function FiltersForm({ filters, cities, locale, onChange, open, onToggle 
             {t.filters.openNow}
           </label>
           {count > 0 || filters.q ? (
-            <Link href="/kesfet" className="btn btn-ghost">
+            <Link href={routes(locale).explore} className="btn btn-ghost">
               {t.filters.clear}
             </Link>
           ) : null}

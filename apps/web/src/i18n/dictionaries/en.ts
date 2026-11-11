@@ -1,8 +1,7 @@
 import type { Dictionary } from './tr';
 
 /**
- * English UI strings. Ready for when `/en` routes are published
- * (see `src/i18n/config.ts`). Must match the Turkish dictionary shape.
+ * English UI strings for the `/en` routes. Must match the Turkish dictionary shape.
  */
 export const en: Dictionary = {
   meta: {
@@ -26,14 +25,118 @@ export const en: Dictionary = {
     explore: 'Explore',
     cities: 'Cities',
     earlyAccess: 'Early access',
+    switchLanguage: 'Türkçe',
+    switchLanguageLabel: 'Türkçe sayfaya geç',
+    switchLanguageLang: 'tr',
+  },
+  home: {
+    badge: 'A venue guide for parents',
+    heroTitle: 'Find the right place to go with your child in seconds.',
+    heroBody:
+      'KidSpot brings together age-appropriate, clean and safe places with real parent reviews. From restaurants and parks to museums and indoor play areas.',
+    browsePrompt: 'Prefer to browse on a map?',
+    browseLink: 'Explore all places',
+    featuredTitle: 'Places parents love',
+    citiesTitle: 'Featured cities',
+    citiesBody: 'Kid-friendly places in the cities families explore most.',
+    seeAll: 'See all',
+    citiesEmptyPrefix: 'The city list is being prepared. In the meantime you can browse',
+    citiesEmptyLink: 'all places',
+    citiesEmptySuffix: '.',
+    cityVenueCount: (n: number) => `${n} kid-friendly ${n === 1 ? 'place' : 'places'}`,
+    howTitle: 'How it works',
+    stepPrefix: (n: number) => `Step ${n}: `,
+    steps: [
+      {
+        title: 'Choose what you need',
+        body: 'Pick a city, your child’s age and the type of place. Filter for places that are open right now with one tap.',
+      },
+      {
+        title: 'Compare like a parent',
+        body: 'Check cleanliness, fun and safety scores, plus facilities such as toilets, baby changing rooms and parking.',
+      },
+      {
+        title: 'Go with peace of mind',
+        body: 'See opening hours, the address and directions on one screen, with no surprises.',
+      },
+    ],
+    trustTitle: 'How we protect parents’ trust',
+    trustBody: 'When you make a decision about your child, you need accurate information. These principles are not negotiable.',
+    trust: [
+      {
+        title: 'Real parent reviews',
+        body: 'Reviews are based on actual visits. Cleanliness, fun and safety are rated separately rather than squeezed into a single star.',
+      },
+      {
+        title: 'Verified venue badge',
+        body: 'Venues whose details our team has checked carry a badge. If you spot something wrong, you can tell us.',
+      },
+      {
+        title: 'We don’t collect data from children',
+        body: 'KidSpot accounts are for adults. We take care that children’s faces are not visible in shared photos.',
+      },
+      {
+        title: 'Ratings can’t be bought',
+        body: 'Sponsored content is always clearly labelled. A venue’s ranking and rating never change in exchange for advertising.',
+      },
+    ],
+    privacyPrefix: 'We explain how we handle your data in plain language in our',
+    privacyLink: 'Privacy Policy (in Turkish)',
+    privacySuffix: '.',
+    waitlistPoints: [
+      'We only ask for your email address.',
+      'Your address is never shared with or sold to third parties.',
+      'You can withdraw your consent at any time.',
+    ],
+  },
+  city: {
+    metaTitle: (city: string, total: number) =>
+      `Kid-friendly places in ${city}${total > 0 ? ` (${total} ${total === 1 ? 'place' : 'places'})` : ''}`,
+    metaDescription: (city: string) =>
+      `Restaurants, cafés, parks, museums and play areas to visit with your child in ${city}. Age suitability, cleanliness and safety scores, opening hours and parent reviews.`,
+    exploreOnMap: 'Explore on the map',
+    byType: 'Places by type',
+    venueCount: (n: number) => `${n} ${n === 1 ? 'place' : 'places'}`,
+    topTitle: 'Parents’ favourite places',
+    emptyPrefix: 'There are no places listed in this city yet.',
+    emptyLink: 'Browse places in other cities',
+    seeAll: (n: number) => `See all ${n} places`,
+    byAge: 'By your child’s age',
+    faqTitle: 'Frequently asked questions',
+  },
+  cityType: {
+    metaTitle: (heading: string, count: number) =>
+      count > 0 ? `${heading} (${count} ${count === 1 ? 'place' : 'places'})` : heading,
+    metaDescription: (heading: string, tip: string) =>
+      `${heading}: compare age suitability, prices, facilities and real parent reviews. ${tip}`,
+    listTitle: (n: number) => (n > 0 ? `${n} ${n === 1 ? 'place' : 'places'}` : 'Places'),
+    seeOnMap: 'See on the map',
+    empty: (city: string) =>
+      `There are no places in this category in ${city} yet. We add new places based on parent feedback.`,
+    otherCategories: (city: string) => `Other categories in ${city}`,
+  },
+  nearby: {
+    button: 'Near me',
+    locating: 'Finding your location…',
+    active: (km: string) => `Showing places within ${km} of your location.`,
+    clear: 'Remove location',
+    hint: 'Your location is only used for this search and is not stored.',
+    errors: {
+      denied:
+        'Location permission was not given. You can allow it from the location icon in your browser’s address bar and try again, or choose a city.',
+      unavailable: 'Your location could not be determined right now. Try again in a moment or choose a city.',
+      timeout: 'Finding your location took too long. Try again or choose a city.',
+      unsupported: 'Your browser does not support location sharing. You can search by city instead.',
+      insecure: 'Location only works over a secure (https) connection. You can search by city instead.',
+    },
   },
   footer: {
     tagline: 'A guide to kid-friendly places, built for parents and with parents.',
     explore: 'Explore',
     cities: 'Cities',
     legal: 'Legal',
-    privacy: 'Privacy Policy',
-    terms: 'Terms of Use',
+    privacy: 'Privacy Policy (in Turkish)',
+    terms: 'Terms of Use (in Turkish)',
     cookieSettings: 'Cookie preferences',
     rights: 'All rights reserved.',
   },
@@ -60,6 +163,7 @@ export const en: Dictionary = {
   },
   explore: {
     title: 'Explore kid-friendly places',
+    titleNearby: 'Kid-friendly places near you',
     titleInCity: (city: string) => `Kid-friendly places in ${city}`,
     description: 'Filter by age, venue type, price and opening status; see results as a list or on the map.',
     resultCount: (n: number) => (n === 0 ? 'No results' : `${n} places found`),
@@ -68,6 +172,7 @@ export const en: Dictionary = {
     viewToggleLabel: 'View',
     emptyTitle: 'No places match these filters',
     emptyBody: 'Try widening the age range or removing the “open now” filter.',
+    emptyNearbyBody: 'No matching places within 5 km of your location. Try loosening the filters or choosing a city.',
     errorTitle: 'We couldn’t load places right now',
     errorBody: 'Check your connection and try again. If the problem continues, come back in a few minutes.',
     previous: 'Previous page',
@@ -88,6 +193,10 @@ export const en: Dictionary = {
     reviewCount: (n: number) => `${n} ${n === 1 ? 'review' : 'reviews'}`,
     ratingOutOf: (rating: string) => `Rated ${rating} out of 5`,
     ageRange: (min: number, max: number) => `Ages ${min}–${max}`,
+    distance: (formatted: string) => `${formatted} away`,
+    metaDescription: (name: string, where: string, type: string, ages: string, price: string) =>
+      `${name} (${where}): ${type.toLowerCase()}, ${ages.toLowerCase()}, ${price.toLowerCase()}. Opening hours, facilities and parent reviews.`,
+    contentLanguageNote: 'Venue descriptions and parent reviews are shown in their original language (Turkish).',
     verified: 'Verified venue',
     openNow: 'Open now',
     closedNow: 'Closed now',
@@ -110,7 +219,12 @@ export const en: Dictionary = {
     categoryRatings: 'Category ratings',
     categoryRatingsEmpty: 'Category ratings will appear with the first reviews.',
     reviews: 'Parent reviews',
-    reviewsEmpty: 'No reviews for this place yet. You can leave the first one in the mobile app.',
+    reviewsEmpty: 'No reviews for this place yet. You’ll be able to write the first one once accounts open.',
+    writeReview: 'Write a review',
+    writeReviewSoonTitle: 'Coming soon',
+    writeReviewSoonBody:
+      'You’ll be able to write reviews once accounts open. Join the early access list to be the first to know.',
+    writeReviewCta: 'Join the early access list',
     reviewsError: 'Reviews could not be loaded right now. Refresh the page to try again.',
     visitDate: (date: string) => `Visited: ${date}`,
     helpful: (n: number) => `${n} found this helpful`,

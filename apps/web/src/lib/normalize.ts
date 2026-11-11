@@ -120,13 +120,19 @@ function normalizePhotos(raw: unknown): VenuePhoto[] {
     .sort((a, b) => a.sortOrder - b.sortOrder);
 }
 
-function normalizeCategoryRatings(raw: Raw): CategoryRatings {
+/**
+ * `categoryRatings: { cleanliness, fun, safety } | null`. Older payloads may
+ * carry flat `avgCleanliness`-style fields instead; anything else → `null`.
+ */
+function normalizeCategoryRatings(raw: Raw): CategoryRatings | null {
   const source = isObject(raw.categoryRatings) ? raw.categoryRatings : raw;
-  return {
+  const ratings: CategoryRatings = {
     cleanliness: num(source.cleanliness ?? source.avgCleanliness ?? source.cleanlinessRating),
     fun: num(source.fun ?? source.avgFun ?? source.funRating),
     safety: num(source.safety ?? source.avgSafety ?? source.safetyRating),
   };
+  const any = ratings.cleanliness !== null || ratings.fun !== null || ratings.safety !== null;
+  return isObject(raw.categoryRatings) || any ? ratings : null;
 }
 
 export function normalizeVenueDetail(raw: unknown): WebVenueDetail {

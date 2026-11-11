@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { slugify, turkishLocative } from './text';
+import { cityDisplayName, slugify, turkishLocative } from './text';
 
 describe('slugify', () => {
   it('transliterates Turkish characters', () => {
@@ -19,7 +19,24 @@ describe('turkishLocative', () => {
     ['Kars', "Kars'ta"],
     ['Berlin', "Berlin'de"],
     ['London', "London'da"],
+    ['İZMİR', "İZMİR'de"],
+    ['ISPARTA', "ISPARTA'da"],
+    ['Iğdır', "Iğdır'da"],
+    ['Sinop', "Sinop'ta"],
+    ['Uşak', "Uşak'ta"],
+    ['Hakkâri', "Hakkâri'de"],
+    ['Paris', "Paris'te"],
+    ['  Kayseri ', "Kayseri'de"],
   ])('%s → %s', (name, expected) => {
     expect(turkishLocative(name)).toBe(expected);
+  });
+});
+
+describe('cityDisplayName', () => {
+  it('keeps Turkish spelling in Turkish and drops the dotted capital in English', () => {
+    expect(cityDisplayName('İstanbul', 'tr')).toBe('İstanbul');
+    expect(cityDisplayName('İstanbul', 'en')).toBe('Istanbul');
+    expect(cityDisplayName('İzmir', 'en')).toBe('Izmir');
+    expect(cityDisplayName('Eskişehir', 'en')).toBe('Eskişehir');
   });
 });

@@ -8,7 +8,7 @@ export default function robots(): MetadataRoute.Robots {
         userAgent: '*',
         allow: '/',
         // Faceted filter combinations are crawl traps; city/type landing pages cover them.
-        disallow: ['/kesfet?'],
+        disallow: ['/kesfet?', '/en/explore?'],
       },
     ],
     sitemap: absoluteUrl('/sitemap.xml'),

@@ -1,13 +1,17 @@
 import Link from 'next/link';
-import { getDictionary, type Locale } from '@/i18n';
+import { defaultLocale, getDictionary, type Locale } from '@/i18n';
+import { routes } from '@/i18n/routes';
+import { exploreHref } from '@/lib/filters';
+import { cityDisplayName } from '@/lib/text';
 import { getCities } from '@/lib/data';
 import { CookieSettingsButton } from './cookie-banner';
 import { Logo } from './logo';
 
 const linkClass = 'inline-block py-1 text-sm text-ink-muted underline-offset-4 hover:text-ink hover:underline';
 
-export async function SiteFooter({ locale }: { locale?: Locale }) {
+export async function SiteFooter({ locale = defaultLocale }: { locale?: Locale }) {
   const t = getDictionary(locale);
+  const r = routes(locale);
   const { data: cities } = await getCities();
   const year = new Date().getFullYear();
 
@@ -25,17 +29,17 @@ export async function SiteFooter({ locale }: { locale?: Locale }) {
           </h2>
           <ul className="mt-3 space-y-1">
             <li>
-              <Link href="/kesfet" className={linkClass}>
+              <Link href={r.explore} className={linkClass}>
                 {t.explore.title}
               </Link>
             </li>
             <li>
-              <Link href="/kesfet?acik=1" className={linkClass}>
+              <Link href={exploreHref({ openNow: true }, locale)} className={linkClass}>
                 {t.filters.openNow}
               </Link>
             </li>
             <li>
-              <Link href="/kesfet?fiyat=free" className={linkClass}>
+              <Link href={exploreHref({ priceRange: 'free' }, locale)} className={linkClass}>
                 {t.priceRanges.free}
               </Link>
             </li>
@@ -49,8 +53,8 @@ export async function SiteFooter({ locale }: { locale?: Locale }) {
           <ul className="mt-3 space-y-1">
             {cities.slice(0, 6).map((city) => (
               <li key={city.slug}>
-                <Link href={`/${city.slug}`} className={linkClass}>
-                  {t.explore.titleInCity(city.name)}
+                <Link href={r.city(city.slug)} className={linkClass}>
+                  {t.explore.titleInCity(cityDisplayName(city.name, locale))}
                 </Link>
               </li>
             ))}
@@ -63,12 +67,12 @@ export async function SiteFooter({ locale }: { locale?: Locale }) {
           </h2>
           <ul className="mt-3 space-y-1">
             <li>
-              <Link href="/gizlilik" className={linkClass}>
+              <Link href={r.privacy} hrefLang="tr" className={linkClass}>
                 {t.footer.privacy}
               </Link>
             </li>
             <li>
-              <Link href="/kullanim-kosullari" className={linkClass}>
+              <Link href={r.terms} hrefLang="tr" className={linkClass}>
                 {t.footer.terms}
               </Link>
             </li>

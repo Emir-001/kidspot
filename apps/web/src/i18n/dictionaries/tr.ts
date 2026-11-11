@@ -28,6 +28,111 @@ export const tr = {
     explore: 'Keşfet',
     cities: 'Şehirler',
     earlyAccess: 'Erken erişim',
+    /** Language switcher: the link text is the *other* language, written in that language. */
+    switchLanguage: 'English',
+    switchLanguageLabel: 'Switch to English',
+    switchLanguageLang: 'en',
+  },
+  home: {
+    badge: 'Ebeveynler için mekan rehberi',
+    heroTitle: 'Çocuğunuzla gidebileceğiniz doğru yeri saniyeler içinde bulun.',
+    heroBody:
+      'KidSpot; yaşa uygun, temiz ve güvenli mekanları gerçek ebeveyn yorumlarıyla bir araya getirir. Restoranlardan parklara, müzelerden kapalı oyun alanlarına kadar.',
+    browsePrompt: 'Haritada göz atmak mı istersiniz?',
+    browseLink: 'Tüm mekanları keşfedin',
+    featuredTitle: 'Ebeveynlerin sevdiği mekanlar',
+    citiesTitle: 'Öne çıkan şehirler',
+    citiesBody: 'Ailelerin en çok keşfettiği şehirlerdeki çocuk dostu mekanlar.',
+    seeAll: 'Tümünü gör',
+    citiesEmptyPrefix: 'Şehir listesi şu anda hazırlanıyor. Bu arada',
+    citiesEmptyLink: 'tüm mekanlara',
+    /** Includes its own leading space when needed. */
+    citiesEmptySuffix: ' göz atabilirsiniz.',
+    cityVenueCount: (n: number) => `${n} çocuk dostu mekan`,
+    howTitle: 'Nasıl çalışır?',
+    stepPrefix: (n: number) => `Adım ${n}: `,
+    steps: [
+      {
+        title: 'Ne aradığınızı seçin',
+        body: 'Şehri, çocuğunuzun yaşını ve mekan türünü seçin. Şu an açık olanları tek dokunuşla ayırın.',
+      },
+      {
+        title: 'Ebeveyn gözüyle karşılaştırın',
+        body: 'Temizlik, eğlence ve güvenlik puanlarına; WC, bebek bakım odası ve otopark gibi olanaklara bakın.',
+      },
+      {
+        title: 'Gönül rahatlığıyla gidin',
+        body: 'Çalışma saatlerini, adresi ve yol tarifini tek ekranda görün; sürprizlerle karşılaşmayın.',
+      },
+    ],
+    trustTitle: 'Ebeveynlerin güvenini nasıl koruyoruz?',
+    trustBody: 'Çocuğunuzla ilgili bir karar verirken doğru bilgiye ihtiyacınız var. Bu ilkelerden ödün vermiyoruz.',
+    trust: [
+      {
+        title: 'Gerçek ebeveyn yorumları',
+        body: 'Yorumlar ziyaret deneyimine dayanır. Temizlik, eğlence ve güvenlik ayrı ayrı puanlanır; tek bir yıldıza sıkışmaz.',
+      },
+      {
+        title: 'Doğrulanmış mekan rozeti',
+        body: 'Bilgileri ekibimizce kontrol edilen mekanlar rozetle işaretlenir. Hatalı bir bilgi gördüğünüzde bize bildirebilirsiniz.',
+      },
+      {
+        title: 'Çocuklardan veri toplamıyoruz',
+        body: 'KidSpot hesapları yetişkinler içindir. Paylaşılan fotoğraflarda çocuk yüzlerinin görünmemesine özen gösteriyoruz.',
+      },
+      {
+        title: 'Puanlar satın alınamaz',
+        body: 'Sponsorlu içerikler her zaman açıkça etiketlenir. Bir mekanın sıralaması ve puanı reklam karşılığında değişmez.',
+      },
+    ],
+    privacyPrefix: 'Verilerinizi nasıl işlediğimizi',
+    privacyLink: 'Gizlilik Politikası',
+    privacySuffix: '’nda sade bir dille anlatıyoruz.',
+    waitlistPoints: [
+      'Yalnızca e-posta adresinizi istiyoruz.',
+      'Adresiniz üçüncü kişilerle paylaşılmaz veya satılmaz.',
+      'Rızanızı dilediğiniz an geri alabilirsiniz.',
+    ],
+  },
+  city: {
+    metaTitle: (city: string, total: number) =>
+      `${turkishLocative(city)} çocuk dostu mekanlar${total > 0 ? ` (${total} mekan)` : ''}`,
+    metaDescription: (city: string) =>
+      `${turkishLocative(city)} çocuğunuzla gidebileceğiniz restoran, kafe, park, müze ve oyun alanları. Yaşa uygunluk, temizlik ve güvenlik puanları, çalışma saatleri ve ebeveyn yorumları.`,
+    exploreOnMap: 'Haritada keşfet',
+    byType: 'Türe göre mekanlar',
+    venueCount: (n: number) => `${n} mekan`,
+    topTitle: 'Ebeveynlerin en beğendiği mekanlar',
+    emptyPrefix: 'Bu şehirde henüz listelenen mekan yok.',
+    emptyLink: 'Diğer şehirlerdeki mekanlara göz atın',
+    seeAll: (n: number) => `${n} mekanın tamamını gör`,
+    byAge: 'Çocuğunuzun yaşına göre',
+    faqTitle: 'Sık sorulan sorular',
+  },
+  cityType: {
+    metaTitle: (heading: string, count: number) => (count > 0 ? `${heading} (${count} mekan)` : heading),
+    metaDescription: (heading: string, tip: string) =>
+      `${heading}: yaş uygunluğu, fiyat, olanaklar ve gerçek ebeveyn yorumlarıyla karşılaştırın. ${tip}`,
+    listTitle: (n: number) => (n > 0 ? `${n} mekan` : 'Mekanlar'),
+    seeOnMap: 'Haritada gör',
+    empty: (city: string) =>
+      `${turkishLocative(city)} bu kategoride henüz mekan yok. Yeni mekanları ebeveyn geri bildirimleriyle ekliyoruz.`,
+    otherCategories: (city: string) => `${city} için diğer kategoriler`,
+  },
+  nearby: {
+    button: 'Yakınımda',
+    locating: 'Konumunuz alınıyor…',
+    active: (km: string) => `Konumunuzun ${km} çevresindeki mekanlar gösteriliyor.`,
+    clear: 'Konumu kaldır',
+    hint: 'Konumunuz yalnızca bu arama için kullanılır ve kaydedilmez.',
+    errors: {
+      denied:
+        'Konum izni verilmedi. Tarayıcınızın adres çubuğundaki konum simgesinden izin verip tekrar deneyebilir ya da şehir seçebilirsiniz.',
+      unavailable: 'Konumunuz şu anda belirlenemedi. Biraz sonra tekrar deneyin ya da şehir seçin.',
+      timeout: 'Konum alınırken süre doldu. Tekrar deneyin ya da şehir seçin.',
+      unsupported: 'Tarayıcınız konum paylaşımını desteklemiyor. Şehir seçerek arama yapabilirsiniz.',
+      insecure: 'Konum yalnızca güvenli (https) bağlantıda kullanılabilir. Şehir seçerek arama yapabilirsiniz.',
+    },
   },
   footer: {
     tagline: 'Ebeveynler için, ebeveynlerle birlikte hazırlanan çocuk dostu mekan rehberi.',
@@ -62,6 +167,7 @@ export const tr = {
   },
   explore: {
     title: 'Çocuk dostu mekanları keşfedin',
+    titleNearby: 'Yakınınızdaki çocuk dostu mekanlar',
     titleInCity: (city: string) => `${turkishLocative(city)} çocuk dostu mekanlar`,
     description:
       'Yaşa, mekan türüne, fiyata ve şu an açık olup olmamasına göre filtreleyin; sonuçları listede veya haritada görün.',
@@ -71,6 +177,7 @@ export const tr = {
     viewToggleLabel: 'Görünüm',
     emptyTitle: 'Bu filtrelerle eşleşen mekan bulamadık',
     emptyBody: 'Yaş aralığını genişletmeyi ya da “şu an açık” filtresini kaldırmayı deneyin.',
+    emptyNearbyBody: 'Konumunuzun 5 km çevresinde eşleşen mekan yok. Filtreleri gevşetmeyi ya da şehir seçmeyi deneyin.',
     errorTitle: 'Mekanlar şu anda yüklenemedi',
     errorBody: 'Bağlantınızı kontrol edip tekrar deneyin. Sorun sürerse birkaç dakika sonra yeniden bakın.',
     previous: 'Önceki sayfa',
@@ -91,6 +198,11 @@ export const tr = {
     reviewCount: (n: number) => `${n} yorum`,
     ratingOutOf: (rating: string) => `5 üzerinden ${rating} puan`,
     ageRange: (min: number, max: number) => `${min}–${max} yaş`,
+    distance: (formatted: string) => `${formatted} uzaklıkta`,
+    metaDescription: (name: string, where: string, type: string, ages: string, price: string) =>
+      `${name} (${where}): ${type.toLocaleLowerCase('tr-TR')}, ${ages}, ${price.toLocaleLowerCase('tr-TR')}. Çalışma saatleri, olanaklar ve ebeveyn yorumları.`,
+    /** Shown on non-Turkish pages next to venue-provided text, which is in Turkish. Empty in Turkish. */
+    contentLanguageNote: '',
     verified: 'Doğrulanmış mekan',
     openNow: 'Şu an açık',
     closedNow: 'Şu an kapalı',
@@ -113,7 +225,12 @@ export const tr = {
     categoryRatings: 'Kategori puanları',
     categoryRatingsEmpty: 'Kategori puanları ilk yorumlarla birlikte oluşacak.',
     reviews: 'Ebeveyn yorumları',
-    reviewsEmpty: 'Bu mekan için henüz yorum yapılmadı. İlk yorumu mobil uygulamadan bırakabilirsiniz.',
+    reviewsEmpty: 'Bu mekan için henüz yorum yapılmadı. Üyelik açıldığında ilk yorumu siz yazabilirsiniz.',
+    writeReview: 'Yorum yaz',
+    writeReviewSoonTitle: 'Yakında',
+    writeReviewSoonBody:
+      'Üyelik açıldığında yorum yazabileceksiniz. Açıldığında ilk siz haberdar olmak için erken erişim listesine katılın.',
+    writeReviewCta: 'Erken erişim listesine katıl',
     reviewsError: 'Yorumlar şu anda yüklenemedi. Sayfayı yenileyerek tekrar deneyebilirsiniz.',
     visitDate: (date: string) => `Ziyaret: ${date}`,
     helpful: (n: number) => `${n} kişi faydalı buldu`,

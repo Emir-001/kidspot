@@ -3,7 +3,9 @@
  * Each type has its own intro, checklist and FAQ so pages are not thin
  * template copies; data-driven sentences are added on top at render time.
  */
+import type { Locale } from '@/i18n/config';
 import type { SeoVenueType } from '@/lib/venue-meta';
+import { VENUE_TYPE_GUIDES_EN } from './venue-type-guides.en';
 
 export interface VenueTypeGuide {
   /** Lower-case plural used in titles: "{İstanbul'da} çocuk dostu restoranlar". */
@@ -232,3 +234,7 @@ export const VENUE_TYPE_GUIDES: Record<SeoVenueType, VenueTypeGuide> = {
     ],
   },
 };
+
+export function getVenueTypeGuides(locale: Locale = 'tr'): Record<SeoVenueType, VenueTypeGuide> {
+  return locale === 'en' ? VENUE_TYPE_GUIDES_EN : VENUE_TYPE_GUIDES;
+}

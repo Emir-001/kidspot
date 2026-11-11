@@ -14,6 +14,11 @@ export function categoryRatingsFromReviews(reviews: Review[]): CategoryRatings {
   };
 }
 
-export function hasAnyCategoryRating(ratings: CategoryRatings): boolean {
-  return ratings.cleanliness !== null || ratings.fun !== null || ratings.safety !== null;
+export function hasAnyCategoryRating(ratings: CategoryRatings | null): ratings is CategoryRatings {
+  return ratings !== null && (ratings.cleanliness !== null || ratings.fun !== null || ratings.safety !== null);
+}
+
+/** API category ratings when present, otherwise averages computed from the loaded reviews. */
+export function resolveCategoryRatings(fromApi: CategoryRatings | null, reviews: Review[]): CategoryRatings {
+  return hasAnyCategoryRating(fromApi) ? fromApi : categoryRatingsFromReviews(reviews);
 }

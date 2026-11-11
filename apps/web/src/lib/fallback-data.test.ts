@@ -66,12 +66,32 @@ describe('queryFallbackVenues', () => {
     expect(result.items.every((v) => v.citySlug === 'istanbul' && v.venueType === 'museum')).toBe(true);
   });
 
-  it('filters by age band using the same rule as the API (representative age in range)', () => {
+  it('filters by age band using the same rule as the API (range overlap)', () => {
     const result = queryFallbackVenues({ age: '0-2' }, { limit: 100, now: WED_AFTERNOON });
     expect(result.items.length).toBeGreaterThan(0);
-    expect(result.items.every((v) => v.ageMin <= 1 && v.ageMax >= 1)).toBe(true);
-    // A 4–12 museum is not suggested for babies.
+    // Overlap: ageMin <= 2 AND ageMax >= 0.
+    expect(result.items.every((v) => v.ageMin <= 2 && v.ageMax >= 0)).toBe(true);
+    // A 3–12 museum is not suggested for babies.
     expect(result.items.some((v) => v.ageMin >= 3)).toBe(false);
+    // Every sample venue whose range touches the band is included (e.g. a 2–12 venue).
+    const expected = FALLBACK_VENUES.filter((v) => v.ageMin <= 2 && v.ageMax >= 0).length;
+    expect(result.total).toBe(expected);
+  });
+
+  it('includes venues that only partly overlap an age band', () => {
+    const result = queryFallbackVenues({ age: '9-12' }, { limit: 100, now: WED_AFTERNOON });
+    expect(result.items.every((v) => v.ageMax >= 9 && v.ageMin <= 12)).toBe(true);
+    expect(result.total).toBe(FALLBACK_VENUES.filter((v) => v.ageMax >= 9 && v.ageMin <= 12).length);
+  });
+
+  it('filters by distance and sorts nearest first when a location is given', () => {
+    const besiktas = { lat: 41.043, lng: 29.009 };
+    const result = queryFallbackVenues({ near: besiktas }, { limit: 100, now: WED_AFTERNOON });
+    expect(result.items.length).toBeGreaterThan(0);
+    const distances = result.items.map((v) => v.distanceMeters ?? Infinity);
+    expect(distances.every((d) => d <= 5000)).toBe(true);
+    expect([...distances].sort((a, b) => a - b)).toEqual(distances);
+    expect(result.items.every((v) => v.citySlug === 'istanbul')).toBe(true);
   });
 
   it('filters by price range', () => {

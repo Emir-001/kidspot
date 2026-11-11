@@ -9,6 +9,11 @@ const nextConfig: NextConfig = {
     root: path.join(__dirname, '..', '..'),
   },
   outputFileTracingRoot: path.join(__dirname, '..', '..'),
+  experimental: {
+    // Turkish (`app/(tr)`) and English (`app/en`) have separate root layouts,
+    // so unmatched URLs need a standalone 404 (`app/global-not-found.tsx`).
+    globalNotFound: true,
+  },
 };
 
 export default nextConfig;

@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { CircleAlert, CircleCheck, LoaderCircle } from 'lucide-react';
 import { getDictionary, type Locale, defaultLocale } from '@/i18n';
+import { routes } from '@/i18n/routes';
 import {
   hasErrors,
   submitWaitlist,
@@ -163,7 +164,7 @@ export function WaitlistForm({ cities, locale = defaultLocale, submit = submitWa
             {t.consentLabel}{' '}
             <span className="text-ink-muted">
               {t.consentPolicyPrefix}{' '}
-              <Link href="/gizlilik#erken-erisim" className="link">
+              <Link href={`${routes(locale).privacy}#erken-erisim`} hrefLang="tr" className="link">
                 {t.consentPolicyLink}
               </Link>
               .

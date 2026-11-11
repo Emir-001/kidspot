@@ -1,33 +1,42 @@
 import type { MetadataRoute } from 'next';
+import { locales, type Locale } from '@/i18n/config';
+import { routes } from '@/i18n/routes';
 import { getAllVenuesForSitemap, getCities } from '@/lib/data';
-import { absoluteUrl, languageAlternates } from '@/lib/seo';
-import { seoSlugForVenueType } from '@/lib/venue-meta';
+import { absoluteUrl, languageAlternates, type LocalizedPaths } from '@/lib/seo';
+import type { SeoVenueType } from '@/lib/venue-meta';
 
 export const revalidate = 3600;
 
-function entry(
-  path: string,
+type Entry = MetadataRoute.Sitemap[number];
+
+/** One `<url>` per locale version, each listing all versions as hreflang alternates. */
+function entries(
+  pathFor: (locale: Locale) => string,
   priority: number,
-  changeFrequency: MetadataRoute.Sitemap[number]['changeFrequency'],
-): MetadataRoute.Sitemap[number] {
-  return {
-    url: absoluteUrl(path),
+  changeFrequency: Entry['changeFrequency'],
+  only: readonly Locale[] = locales,
+): Entry[] {
+  const paths: LocalizedPaths = Object.fromEntries(only.map((locale) => [locale, pathFor(locale)]));
+  const languages = languageAlternates(paths);
+  return only.map((locale) => ({
+    url: absoluteUrl(pathFor(locale)),
     changeFrequency,
     priority,
-    alternates: { languages: languageAlternates(path) },
-  };
+    alternates: { languages },
+  }));
 }
 
 /**
- * Only indexable URLs: static pages plus city, city+type and venue pages that
- * have real (API) content. Sample data is never submitted to search engines.
+ * Only indexable URLs, in Turkish and English: static pages plus city,
+ * city+type and venue pages that have real (API) content. Sample data is never
+ * submitted to search engines. Legal pages exist in Turkish only.
  */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const staticEntries = [
-    entry('/', 1, 'weekly'),
-    entry('/kesfet', 0.8, 'daily'),
-    entry('/gizlilik', 0.2, 'yearly'),
-    entry('/kullanim-kosullari', 0.2, 'yearly'),
+    ...entries((l) => routes(l).home, 1, 'weekly'),
+    ...entries((l) => routes(l).explore, 0.8, 'daily'),
+    ...entries(() => routes('tr').privacy, 0.2, 'yearly', ['tr']),
+    ...entries(() => routes('tr').terms, 0.2, 'yearly', ['tr']),
   ];
 
   const [{ data: cities, source: citySource }, { data: venues, source: venueSource }] = await Promise.all([
@@ -36,15 +45,21 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   ]);
   if (citySource === 'fallback' || venueSource === 'fallback') return staticEntries;
 
-  const cityEntries = cities.filter((c) => c.venueCount > 0).map((c) => entry(`/${c.slug}`, 0.9, 'weekly'));
+  const cityEntries = cities
+    .filter((c) => c.venueCount > 0)
+    .flatMap((c) => entries((l) => routes(l).city(c.slug), 0.9, 'weekly'));
 
-  const combos = new Set<string>();
+  const combos = new Map<string, { city: string; type: SeoVenueType }>();
   for (const venue of venues) {
-    const typeSlug = seoSlugForVenueType(venue.venueType);
-    if (typeSlug && venue.citySlug) combos.add(`/${venue.citySlug}/${typeSlug}`);
+    if (venue.venueType !== 'other' && venue.citySlug) {
+      combos.set(`${venue.citySlug}/${venue.venueType}`, { city: venue.citySlug, type: venue.venueType });
+    }
   }
-  const comboEntries = [...combos].sort().map((path) => entry(path, 0.8, 'weekly'));
-  const venueEntries = venues.map((v) => entry(`/mekan/${v.slug}`, 0.6, 'weekly'));
+  const comboEntries = [...combos.keys()].sort().flatMap((key) => {
+    const { city, type } = combos.get(key)!;
+    return entries((l) => routes(l).cityType(city, type), 0.8, 'weekly');
+  });
+  const venueEntries = venues.flatMap((v) => entries((l) => routes(l).venue(v.slug), 0.6, 'weekly'));
 
   return [...staticEntries, ...cityEntries, ...comboEntries, ...venueEntries];
 }

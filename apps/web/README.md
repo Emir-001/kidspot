@@ -21,6 +21,13 @@ olur ve sitemap'e yalnızca statik sayfalar girer.
 
 API'nin `CORS_ORIGINS` ayarı `http://localhost:3001` içermelidir (waitlist formu tarayıcıdan POST eder).
 
-i18n: Türkçe varsayılan ve öneksiz. İngilizce sözlük `src/i18n/dictionaries/en.ts` hazır; `/en` rotaları
-eklendiğinde `src/i18n/config.ts` içindeki `publishedLocales`'e `'en'` eklenince hreflang ve sitemap
-alternatifleri otomatik üretilir.
+i18n: Türkçe varsayılan ve öneksiz (`app/(tr)`), İngilizce `/en` altında (`app/en`) — iki dilin ayrı root
+layout'u olduğundan `<html lang>` sunucuda doğru gelir; eşleşmeyen URL'ler `app/global-not-found.tsx`'e düşer.
+Sayfa gövdeleri `src/views/` içinde ortaktır, rota dosyaları yalnızca `locale` geçirir. URL eşlemesi
+`src/i18n/routes.ts`'de (`/kesfet` ⇄ `/en/explore`, `/mekan/x` ⇄ `/en/venue/x`, `/istanbul/parklar` ⇄
+`/en/istanbul/parks`). hreflang (tr-TR, en, x-default) ve sitemap alternatifleri bu eşlemeden üretilir.
+Yasal sayfalar yalnızca Türkçedir.
+
+Keşfet filtreleri (URL anahtarları iki dilde aynı): `sehir`, `tur`, `yas`, `acik`, `fiyat`, `q`, `lat`/`lng`
+("Yakınımda", ~100 m'ye yuvarlanır, 5 km yarıçap), `sayfa`. Yaş bandı API'ye `ageFrom`/`ageTo` (aralık çakışması)
+olarak gider; API bunu 400 ile reddederse (eski sürüm) bir kez tek `age` ile tekrar denenir.

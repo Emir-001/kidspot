@@ -11,11 +11,12 @@ export function LogoMark({ className = 'h-8 w-8' }: { className?: string }) {
   );
 }
 
-export function Logo() {
+/** `wordmarkClassName` lets tight layouts (narrow phone headers) hide the text. */
+export function Logo({ wordmarkClassName = '' }: { wordmarkClassName?: string }) {
   return (
     <span className="inline-flex items-center gap-2 text-lg font-bold tracking-tight text-ink">
       <LogoMark />
-      <span>
+      <span className={wordmarkClassName}>
         Kid<span className="text-primary">Spot</span>
       </span>
     </span>

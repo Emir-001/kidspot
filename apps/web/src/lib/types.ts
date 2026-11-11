@@ -41,7 +41,11 @@ export interface CategoryRatings {
 
 export type WebVenueDetail = VenueDetail &
   WebVenueExtras & {
-    categoryRatings: CategoryRatings;
+    /**
+     * Per-category averages from the API (`GET /venues/:idOrSlug`). `null` when
+     * the API does not send them; the page then derives them from reviews.
+     */
+    categoryRatings: CategoryRatings | null;
   };
 
 /**

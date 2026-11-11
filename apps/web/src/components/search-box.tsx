@@ -3,7 +3,8 @@
 import { useRouter } from 'next/navigation';
 import type { FormEvent } from 'react';
 import { Search } from 'lucide-react';
-import { getDictionary, type Locale } from '@/i18n';
+import { defaultLocale, getDictionary, type Locale } from '@/i18n';
+import { routes } from '@/i18n/routes';
 import { exploreHref, parseFilters } from '@/lib/filters';
 import { VENUE_TYPES } from '@/lib/venue-meta';
 
@@ -16,18 +17,18 @@ interface SearchBoxProps {
  * City + venue type search. A plain GET form to `/kesfet` (works without JS);
  * with JS it navigates client-side and drops empty params from the URL.
  */
-export function SearchBox({ cities, locale }: SearchBoxProps) {
+export function SearchBox({ cities, locale = defaultLocale }: SearchBoxProps) {
   const t = getDictionary(locale);
   const router = useRouter();
 
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    router.push(exploreHref(parseFilters(new FormData(event.currentTarget))));
+    router.push(exploreHref(parseFilters(new FormData(event.currentTarget)), locale));
   };
 
   return (
     <form
-      action="/kesfet"
+      action={routes(locale).explore}
       method="get"
       role="search"
       onSubmit={onSubmit}

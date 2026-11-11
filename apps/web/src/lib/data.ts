@@ -42,6 +42,24 @@ export interface VenueListOptions {
   revalidate?: number;
 }
 
+/** True when the API rejected `ageFrom`/`ageTo` as unknown (API build older than the range filter). */
+function rejectsAgeRange(error: unknown): boolean {
+  if (!(error instanceof ApiHttpError) || error.status !== 400) return false;
+  return /ageFrom|ageTo/.test(JSON.stringify(error.body ?? ''));
+}
+
+async function fetchVenuePage(filters: VenueFilters, limit: number, revalidate: number): Promise<unknown> {
+  try {
+    return await apiGet('/venues', { params: filtersToApiParams(filters, limit), revalidate });
+  } catch (error) {
+    // Transitional: retry with the single representative `age` the older API understands.
+    if (filters.age && rejectsAgeRange(error)) {
+      return apiGet('/venues', { params: filtersToApiParams(filters, limit, { legacyAge: true }), revalidate });
+    }
+    throw error;
+  }
+}
+
 /** `GET /venues` with filters. */
 export async function getVenueList(
   filters: VenueFilters,
@@ -49,7 +67,7 @@ export async function getVenueList(
 ): Promise<WithSource<Paginated<WebVenueSummary>>> {
   if (!fallbackOnly) {
     try {
-      const payload = await apiGet('/venues', { params: filtersToApiParams(filters, limit), revalidate });
+      const payload = await fetchVenuePage(filters, limit, revalidate);
       return { data: normalizePaginated(payload, normalizeVenueSummary, limit), source: 'api' };
     } catch (error) {
       logFallback('venues', error);

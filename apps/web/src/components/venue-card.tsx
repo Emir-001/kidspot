@@ -1,7 +1,9 @@
 import Image from 'next/image';
 import Link from 'next/link';
-import { BadgeCheck, MapPin } from 'lucide-react';
-import { getDictionary, type Locale } from '@/i18n';
+import { BadgeCheck, MapPin, Navigation } from 'lucide-react';
+import { defaultLocale, getDictionary, type Locale } from '@/i18n';
+import { routes } from '@/i18n/routes';
+import { formatDistance, formatPlace } from '@/lib/format';
 import type { WebVenueSummary } from '@/lib/types';
 import { RatingSummary } from './rating';
 import { VenuePhotoPlaceholder, VenueTypeIcon } from './venue-type-icon';
@@ -21,10 +23,16 @@ interface VenueCardProps {
  * Whole card is clickable via a stretched link on the title, so there is a
  * single tab stop and a meaningful accessible name per card.
  */
-export function VenueCard({ venue, locale, headingLevel = 'h3', showOpenNow = false, priority = false }: VenueCardProps) {
+export function VenueCard({
+  venue,
+  locale = defaultLocale,
+  headingLevel = 'h3',
+  showOpenNow = false,
+  priority = false,
+}: VenueCardProps) {
   const t = getDictionary(locale);
   const Heading = headingLevel;
-  const place = [venue.district, venue.city].filter(Boolean).join(', ');
+  const place = formatPlace(venue, locale);
 
   return (
     <article className="card relative flex h-full flex-col overflow-hidden transition-[border-color] duration-150 hover:border-line-strong has-[a:focus-visible]:outline-3 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-focus">
@@ -66,7 +74,7 @@ export function VenueCard({ venue, locale, headingLevel = 'h3', showOpenNow = fa
         </p>
         <Heading className="text-lg font-semibold leading-snug">
           <Link
-            href={`/mekan/${venue.slug}`}
+            href={routes(locale).venue(venue.slug)}
             className="after:absolute after:inset-0 after:content-[''] focus-visible:outline-none"
           >
             {venue.name}
@@ -75,10 +83,20 @@ export function VenueCard({ venue, locale, headingLevel = 'h3', showOpenNow = fa
             <BadgeCheck className="ml-1.5 inline h-5 w-5 align-[-3px] text-primary" aria-label={t.venue.verified} role="img" />
           )}
         </Heading>
-        {place && (
-          <p className="flex items-center gap-1.5 text-sm text-ink-muted">
-            <MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />
-            {place}
+        {(place || venue.distanceMeters !== null) && (
+          <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-ink-muted">
+            {place && (
+              <span className="inline-flex items-center gap-1.5">
+                <MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />
+                {place}
+              </span>
+            )}
+            {venue.distanceMeters !== null && (
+              <span className="inline-flex items-center gap-1.5 font-medium text-ink">
+                <Navigation className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                {t.venue.distance(formatDistance(venue.distanceMeters, locale))}
+              </span>
+            )}
           </p>
         )}
         <div className="mt-auto pt-1">
