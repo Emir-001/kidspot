@@ -36,7 +36,7 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 const VENUE_COLUMNS = `
-  v.id, v.slug, v.name, v.venue_type, v.city, v.country, v.age_min, v.age_max,
+  v.id, v.slug, v.name, v.venue_type, v.city, v.district, v.country, v.age_min, v.age_max,
   v.price_range, v.is_indoor, v.is_outdoor, v.verified,
   v.average_rating, v.review_count,
   ST_Y(v.location::geometry) AS lat,
@@ -49,6 +49,7 @@ interface VenueRow {
   name: string;
   venue_type: string;
   city: string;
+  district: string | null;
   country: string;
   age_min: number;
   age_max: number;
@@ -72,6 +73,7 @@ function toVenueSummary(row: VenueRow) {
     name: row.name,
     venueType: row.venue_type,
     city: row.city,
+    district: row.district,
     country: row.country,
     ageMin: row.age_min,
     ageMax: row.age_max,
@@ -99,6 +101,12 @@ export class VenuesService {
   async list(dto: ListVenuesDto) {
     if ((dto.lat === undefined) !== (dto.lng === undefined)) {
       throw new BadRequestException('lat and lng must be provided together.');
+    }
+    if (dto.sort === 'distance' && dto.lat === undefined) {
+      throw new BadRequestException('sort=distance requires lat and lng.');
+    }
+    if (dto.ageFrom !== undefined && dto.ageTo !== undefined && dto.ageFrom > dto.ageTo) {
+      throw new BadRequestException('ageFrom cannot be greater than ageTo.');
     }
 
     const listQuery = this.buildListQuery(dto, false);
@@ -134,6 +142,13 @@ export class VenuesService {
     if (dto.age !== undefined) {
       const age = bind(dto.age);
       conditions.push(`v.age_min <= ${age} AND v.age_max >= ${age}`);
+    }
+    // Range overlap: [age_min, age_max] intersects [ageFrom, ageTo]; either bound may be open.
+    if (dto.ageTo !== undefined) {
+      conditions.push(`v.age_min <= ${bind(dto.ageTo)}`);
+    }
+    if (dto.ageFrom !== undefined) {
+      conditions.push(`v.age_max >= ${bind(dto.ageFrom)}`);
     }
     if (dto.venueType) {
       conditions.push(`v.venue_type = ${bind(dto.venueType)}`);
@@ -176,9 +191,11 @@ export class VenuesService {
                  ORDER BY p.sort_order LIMIT 1) AS photo_url
         FROM venues v
         WHERE ${where}
-        ORDER BY ${distanceExpression} ASC NULLS LAST,
-                 v.average_rating DESC,
-                 v.review_count DESC
+        ORDER BY ${
+          dto.sort === 'rating'
+            ? `v.average_rating DESC, v.review_count DESC, ${distanceExpression} ASC NULLS LAST`
+            : `${distanceExpression} ASC NULLS LAST, v.average_rating DESC, v.review_count DESC`
+        }
         LIMIT ${bind(dto.limit)} OFFSET ${bind(dto.offset)}
       `,
       values,
@@ -215,7 +232,7 @@ export class VenuesService {
     }
 
     const { rows } = await this.db.query(
-      `SELECT v.id, v.slug, v.name, v.description, v.venue_type, v.city, v.country,
+      `SELECT v.id, v.slug, v.name, v.description, v.venue_type, v.city, v.district, v.country,
               v.age_min, v.age_max, v.price_range, v.is_indoor, v.is_outdoor,
               v.verified, v.average_rating, v.review_count, v.status,
               v.address, v.phone, v.website, v.has_parking, v.has_wc,
@@ -239,7 +256,18 @@ export class VenuesService {
                 ) ORDER BY h.day_of_week)
                 FROM venue_hours h
                 WHERE h.venue_id = v.id AND h.is_closed = FALSE
-              ) AS opening_hours
+              ) AS opening_hours,
+              (
+                -- No row (-> NULL) when the venue has no published reviews.
+                SELECT json_build_object(
+                  'cleanliness', round(avg(r.cleanliness_rating)::numeric, 1),
+                  'fun', round(avg(r.fun_rating)::numeric, 1),
+                  'safety', round(avg(r.safety_rating)::numeric, 1)
+                )
+                FROM reviews r
+                WHERE r.venue_id = v.id AND r.status = 'published'
+                HAVING count(*) > 0
+              ) AS category_ratings
        FROM venues v
        WHERE ${isUuid ? 'v.id = $1' : 'v.slug = $1'}
          AND v.status IN ('published', 'pending')`,
@@ -258,6 +286,7 @@ export class VenuesService {
       description: row.description,
       venueType: row.venue_type,
       city: row.city,
+      district: row.district ?? null,
       country: row.country,
       ageMin: row.age_min,
       ageMax: row.age_max,
@@ -282,6 +311,7 @@ export class VenuesService {
       photoUrl: row.photos?.[0]?.url ?? null,
       photos: row.photos ?? [],
       openingHours: row.opening_hours ?? [],
+      categoryRatings: row.category_ratings ?? null,
     };
   }
 

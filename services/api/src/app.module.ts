@@ -1,5 +1,9 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerModule } from '@nestjs/throttler';
+import { AppThrottlerGuard } from './common/guards/app-throttler.guard';
+import { throttlerOptions } from './common/rate-limits';
 import { DatabaseModule } from './database/database.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { HealthModule } from './modules/health/health.module';
@@ -12,6 +16,8 @@ import { WaitlistModule } from './modules/waitlist/waitlist.module';
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true, envFilePath: ['.env', '.env.local'] }),
+    // Factory runs after ConfigModule has loaded .env into process.env.
+    ThrottlerModule.forRootAsync({ useFactory: () => throttlerOptions(process.env) }),
     DatabaseModule,
     HealthModule,
     AuthModule,
@@ -21,5 +27,6 @@ import { WaitlistModule } from './modules/waitlist/waitlist.module';
     SearchModule,
     WaitlistModule,
   ],
+  providers: [{ provide: APP_GUARD, useClass: AppThrottlerGuard }],
 })
 export class AppModule {}

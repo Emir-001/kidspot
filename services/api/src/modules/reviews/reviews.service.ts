@@ -160,7 +160,11 @@ export class ReviewsService {
     await this.usersService.ensureProfile(user);
 
     // Checked up front: otherwise the review_helpful FK violation surfaces as a 500.
-    const target = await this.db.query('SELECT 1 FROM reviews WHERE id = $1', [reviewId]);
+    // Pending/rejected reviews are not publicly visible, so they are a 404 too.
+    const target = await this.db.query(
+      "SELECT 1 FROM reviews WHERE id = $1 AND status = 'published'",
+      [reviewId],
+    );
     if (!target.rowCount) {
       throw new NotFoundException('Review not found.');
     }

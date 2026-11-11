@@ -9,8 +9,10 @@ import {
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import { PaginationDto } from '../../common/dto/pagination.dto';
+import { RATE_LIMITS } from '../../common/rate-limits';
 import type { AuthenticatedUser } from '../../common/types/authenticated-user';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CreateReviewDto } from './dto/create-review.dto';
@@ -31,6 +33,7 @@ export class VenueReviewsController {
 
   @Post()
   @UseGuards(JwtAuthGuard)
+  @Throttle(RATE_LIMITS.reviewWrite)
   create(
     @CurrentUser() user: AuthenticatedUser,
     @Param('venueId', new ParseUUIDPipe()) venueId: string,
@@ -58,6 +61,7 @@ export class ReviewsController {
 
   @Post(':id/report')
   @UseGuards(JwtAuthGuard)
+  @Throttle(RATE_LIMITS.reviewWrite)
   report(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id', new ParseUUIDPipe()) id: string,

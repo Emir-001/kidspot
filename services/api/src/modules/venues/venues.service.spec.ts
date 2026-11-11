@@ -39,6 +39,13 @@ function countCall(query: jest.Mock): [string, unknown[]] {
   return call as [string, unknown[]];
 }
 
+/** Finds the SQL issued for the item (non-count) branch of list(). */
+function listCall(query: jest.Mock): [string, unknown[]] {
+  const call = query.mock.calls.find(([sql]) => !String(sql).includes('count(*)'));
+  if (!call) throw new Error('list query was not issued');
+  return call as [string, unknown[]];
+}
+
 describe('VenuesService.getByIdOrSlug', () => {
   it('UUID ile ilanı id üzerinden arar', async () => {
     const { service, query } = setup();
@@ -116,7 +123,8 @@ describe('VenuesService.getByIdOrSlug', () => {
             name: 'Kids Club',
             description: null,
             venue_type: 'playground',
-            city: 'Istanbul',
+            city: 'İstanbul',
+            district: 'Kadıköy',
             country: 'TR',
             age_min: 2,
             age_max: 8,
@@ -139,6 +147,7 @@ describe('VenuesService.getByIdOrSlug', () => {
             is_open_now: false,
             photos: [{ id: 'p1', url: 'https://cdn.example/p1.jpg', sortOrder: 0 }],
             opening_hours: null,
+            category_ratings: { cleanliness: 4.7, fun: null, safety: 4.5 },
           },
         ],
       }),
@@ -156,7 +165,51 @@ describe('VenuesService.getByIdOrSlug', () => {
       isOpenNow: false,
       photoUrl: 'https://cdn.example/p1.jpg',
       openingHours: [],
+      city: 'İstanbul',
+      district: 'Kadıköy',
+      categoryRatings: { cleanliness: 4.7, fun: null, safety: 4.5 },
     });
+  });
+
+  it('yayınlanmış yorumu olmayan ilanda categoryRatings ve boş district null döner', async () => {
+    const { service } = setup(
+      jest.fn().mockResolvedValue({
+        rowCount: 1,
+        rows: [
+          {
+            id: VENUE_UUID,
+            slug: 'kids-club-kadikoy',
+            name: 'Kids Club',
+            venue_type: 'playground',
+            city: 'İstanbul',
+            district: null,
+            average_rating: '0.00',
+            review_count: 0,
+            photos: null,
+            opening_hours: null,
+            category_ratings: null,
+          },
+        ],
+      }),
+    );
+
+    const venue = await service.getByIdOrSlug(VENUE_UUID);
+
+    expect(venue.categoryRatings).toBeNull();
+    expect(venue.district).toBeNull();
+  });
+
+  it('kategori ortalamalarını yalnızca yayınlanmış yorumlardan, 1 ondalıkla hesaplar', async () => {
+    const { service, query } = setup();
+
+    await expect(service.getByIdOrSlug(VENUE_UUID)).rejects.toBeInstanceOf(NotFoundException);
+
+    const [sql] = query.mock.calls[0];
+    expect(sql).toContain("r.status = 'published'");
+    expect(sql).toContain('round(avg(r.cleanliness_rating)::numeric, 1)');
+    expect(sql).toContain('round(avg(r.fun_rating)::numeric, 1)');
+    expect(sql).toContain('round(avg(r.safety_rating)::numeric, 1)');
+    expect(sql).toContain('HAVING count(*) > 0');
   });
 });
 
@@ -212,6 +265,154 @@ describe('VenuesService.list', () => {
 
     expect(error.getStatus()).toBe(400);
     expect(query).not.toHaveBeenCalled();
+  });
+
+  it('ageFrom/ageTo aralık çakışmasını age_min <= ageTo AND age_max >= ageFrom olarak uygular', async () => {
+    const { service, query } = setup();
+    const dto = await parseListQuery({ ageFrom: '3', ageTo: '6' });
+
+    await service.list(dto);
+
+    const [sql, params] = countCall(query);
+    const ageToParam = `$${params.indexOf(6) + 1}`;
+    const ageFromParam = `$${params.indexOf(3) + 1}`;
+    expect(sql).toContain(`v.age_min <= ${ageToParam}`);
+    expect(sql).toContain(`v.age_max >= ${ageFromParam}`);
+  });
+
+  it('yalnızca ageFrom verilirse sadece alt sınır koşulunu ekler', async () => {
+    const { service, query } = setup();
+    const dto = await parseListQuery({ ageFrom: '13' });
+
+    await service.list(dto);
+
+    const [sql, params] = countCall(query);
+    expect(sql).toContain('v.age_max >= $1');
+    expect(sql).not.toContain('v.age_min <=');
+    expect(params).toEqual([13]);
+  });
+
+  it('yalnızca ageTo verilirse sadece üst sınır koşulunu ekler', async () => {
+    const { service, query } = setup();
+    const dto = await parseListQuery({ ageTo: '2' });
+
+    await service.list(dto);
+
+    const [sql, params] = countCall(query);
+    expect(sql).toContain('v.age_min <= $1');
+    expect(sql).not.toContain('v.age_max >=');
+    expect(params).toEqual([2]);
+  });
+
+  it('ageFrom ageTo değerinden büyükse 400 döner', async () => {
+    const { service, query } = setup();
+    const dto = await parseListQuery({ ageFrom: '10', ageTo: '5' });
+
+    const error = await captureRejection(service.list(dto));
+
+    expect(error).toBeInstanceOf(BadRequestException);
+    expect(error.getStatus()).toBe(400);
+    expect(query).not.toHaveBeenCalled();
+  });
+
+  it('ageFrom ve ageTo eşitse tek yaş gibi filtreler', async () => {
+    const { service, query } = setup();
+    const dto = await parseListQuery({ ageFrom: '5', ageTo: '5' });
+
+    await service.list(dto);
+
+    const [sql, params] = countCall(query);
+    expect(sql).toContain('v.age_min <= $1 AND v.age_max >= $2');
+    expect(params).toEqual([5, 5]);
+  });
+
+  it('mevcut age parametresi çalışmaya devam eder', async () => {
+    const { service, query } = setup();
+    const dto = await parseListQuery({ age: '4' });
+
+    await service.list(dto);
+
+    const [sql, params] = countCall(query);
+    expect(sql).toContain('v.age_min <= $1 AND v.age_max >= $1');
+    expect(params).toEqual([4]);
+  });
+
+  it('sort=distance lat/lng olmadan 400 döner', async () => {
+    const { service, query } = setup();
+    const dto = await parseListQuery({ sort: 'distance' });
+
+    const error = await captureRejection(service.list(dto));
+
+    expect(error.getStatus()).toBe(400);
+    expect(query).not.toHaveBeenCalled();
+  });
+
+  it('lat/lng ile mesafeyi hesaplar, yarıçapla sınırlar ve en yakını önce sıralar', async () => {
+    const { service, query } = setup();
+    const dto = await parseListQuery({ lat: '41', lng: '29', radiusMeters: '5000', sort: 'distance' });
+
+    await service.list(dto);
+
+    const [sql, params] = listCall(query);
+    expect(sql).toContain('AS distance_meters');
+    expect(sql).toContain('ST_DWithin(v.location');
+    expect(sql).toMatch(/ORDER BY ST_Distance\(v\.location, [^\n]+\) ASC NULLS LAST, v\.average_rating DESC/);
+    expect(params).toEqual(expect.arrayContaining([29, 41, 5000]));
+  });
+
+  it('sort=rating en yüksek puanlıyı önce sıralar, mesafeyi yalnızca eşitlikte kullanır', async () => {
+    const { service, query } = setup();
+    const dto = await parseListQuery({ lat: '41', lng: '29', sort: 'rating' });
+
+    await service.list(dto);
+
+    const [sql] = listCall(query);
+    expect(sql).toMatch(/ORDER BY v\.average_rating DESC, v\.review_count DESC, ST_Distance/);
+  });
+
+  it('liste satırlarını district ve distanceMeters ile eşler', async () => {
+    const query = jest.fn(async (sql: string) =>
+      sql.includes('count(*)')
+        ? { rows: [{ total: 1 }], rowCount: 1 }
+        : {
+            rowCount: 1,
+            rows: [
+              {
+                id: VENUE_UUID,
+                slug: 'kids-club-kadikoy',
+                name: 'Kids Club',
+                venue_type: 'playground',
+                city: 'İstanbul',
+                district: 'Kadıköy',
+                country: 'TR',
+                age_min: 2,
+                age_max: 8,
+                price_range: 'low',
+                is_indoor: true,
+                is_outdoor: false,
+                verified: true,
+                average_rating: '4.50',
+                review_count: 3,
+                lat: 40.99,
+                lng: 29.02,
+                distance_meters: '1234.6',
+                is_open_now: true,
+                photo_url: null,
+              },
+            ],
+          },
+    );
+    const { service } = setup(query);
+    const dto = await parseListQuery({ lat: '41', lng: '29' });
+
+    const result = await service.list(dto);
+
+    expect(result.items[0]).toMatchObject({
+      city: 'İstanbul',
+      district: 'Kadıköy',
+      distanceMeters: 1235,
+      averageRating: 4.5,
+    });
   });
 
   it('toplam sayıyı ve sayfa bilgisini döndürür', async () => {

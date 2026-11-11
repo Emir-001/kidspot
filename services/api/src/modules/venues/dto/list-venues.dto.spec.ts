@@ -64,3 +64,39 @@ describe('ListVenuesDto pagination defaults', () => {
     await expect(transformQuery({ limit: '101' })).rejects.toBeInstanceOf(BadRequestException);
   });
 });
+
+describe('ListVenuesDto age range and sort', () => {
+  it('ageFrom ve ageTo metinlerini tamsayıya çevirir', async () => {
+    const dto = await transformQuery({ ageFrom: '3', ageTo: '6' });
+
+    expect(dto.ageFrom).toBe(3);
+    expect(dto.ageTo).toBe(6);
+  });
+
+  it.each([
+    ['ageFrom', '-1'],
+    ['ageFrom', '19'],
+    ['ageTo', '19'],
+    ['ageTo', '2.5'],
+    ['ageTo', 'abc'],
+  ])('%s=%s değerini reddeder', async (key, value) => {
+    await expect(transformQuery({ [key]: value })).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('0 ve 18 sınır değerlerini kabul eder', async () => {
+    const dto = await transformQuery({ ageFrom: '0', ageTo: '18' });
+
+    expect(dto.ageFrom).toBe(0);
+    expect(dto.ageTo).toBe(18);
+  });
+
+  it.each(['distance', 'rating'])('sort=%s kabul edilir', async (sort) => {
+    const dto = await transformQuery({ sort });
+
+    expect(dto.sort).toBe(sort);
+  });
+
+  it('bilinmeyen sort değerini reddeder', async () => {
+    await expect(transformQuery({ sort: 'name' })).rejects.toBeInstanceOf(BadRequestException);
+  });
+});

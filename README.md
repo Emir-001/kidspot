@@ -17,13 +17,16 @@ kidspot/
 
 API rows marked ✅ were exercised end-to-end with `curl` against the API
 running on PostGIS 16 (docker compose) on 2026-11-11 — not just type-checked.
+District, age-range filter, `sort`, category ratings, rate limiting and the
+helpful-vote 404 were added and exercised the same way on 2026-11-12.
 
 | Area | Status |
 |---|---|
-| Database schema + migrations 001–006, each reverted and re-applied | ✅ |
-| Demo seed: 43 venues in Istanbul, Ankara, Izmir, London, Berlin + 25 reviews | ✅ |
-| Venue list: geo radius, age, type, price, city, open-now (per-venue timezone) filters | ✅ |
-| Venue detail by UUID **or slug**, with hours + photos | ✅ |
+| Database schema + migrations 001–007, each reverted and re-applied | ✅ |
+| Demo seed: 43 venues in İstanbul, Ankara, İzmir, London, Berlin (with districts) + 25 reviews | ✅ |
+| Venue list: geo radius + distance sort, age / age range, type, price, city, open-now (per-venue timezone) filters | ✅ |
+| Venue detail by UUID **or slug**, with hours, photos, district and category ratings | ✅ |
+| Rate limiting (`@nestjs/throttler`, per IP, in memory) → 429 | ✅ |
 | Cities list with venue counts (for the website) | ✅ |
 | Website waitlist with mandatory KVKK/GDPR consent | ✅ |
 | Full-text search (Postgres FTS, Meilisearch-compatible contract) | ✅ |
@@ -33,9 +36,9 @@ running on PostGIS 16 (docker compose) on 2026-11-11 — not just type-checked.
 | Profile, `/auth/sync`, GDPR export, soft-delete request | ✅ |
 | Flutter: theme, API client, venue list + search | ✅ |
 | Flutter: map view, Supabase login, onboarding, push | ⬜ next |
-| Redis rate limiting, Meilisearch indexer, S3/R2 uploads | ⬜ next (containers start, the API does not use them yet) |
+| Redis-backed rate limiting (multi-instance), Meilisearch indexer, S3/R2 uploads | ⬜ next (containers start, the API does not use them yet) |
 | Venue photos in the seed | ⬜ none — `photoUrl` is `null` for every seeded venue |
-| API unit tests | ⬜ jest + ts-jest configured, no suites yet |
+| API unit tests (jest + ts-jest, incl. an HTTP-level 429 test) | ✅ 7 suites, 83 tests |
 
 ## Quick start
 
@@ -63,7 +66,9 @@ npm run api:dev        # nest --watch on http://localhost:3000/api/v1
 Health check: `GET http://localhost:3000/api/v1/health`
 
 `npm run db:revert` rolls back the most recent migration (one per call).
-Reverting `006_waitlist` drops every collected waitlist signup.
+Reverting `006_waitlist` drops every collected waitlist signup; reverting
+`007_venue_district` drops `venues.district` (seeded values come back with
+`npm run db:seed`).
 
 CORS allows the origins in `CORS_ORIGINS`; the example file includes
 `http://localhost:3001` (the web dev server).
@@ -88,17 +93,54 @@ flutter run --dart-define=API_BASE_URL=http://10.0.2.2:3000/api/v1
 | DELETE | `/users/me` | ✅ | GDPR erasure request (30-day purge) |
 | GET | `/users/me/export` | ✅ | GDPR data export (JSON) |
 | GET | `/cities` | — | `[{ city, country, slug, venueCount }]`, published venues only |
-| GET | `/venues` | — | List + filter (`lat`, `lng`, `radiusMeters`, `age`, `venueType`, `openNow`, `priceRange`, `q`, `city`=slug, `page`, `limit`) |
-| GET | `/venues/:idOrSlug` | — | Detail + hours + photos, by UUID or slug (e.g. `pati-park-kafe-istanbul`) |
+| GET | `/venues` | — | List + filter (`lat`, `lng`, `radiusMeters`, `age`, `ageFrom`, `ageTo`, `sort`, `venueType`, `openNow`, `priceRange`, `q`, `city`=slug, `page`, `limit`) — see below |
+| GET | `/venues/:idOrSlug` | — | Detail + hours + photos + `categoryRatings`, by UUID or slug (e.g. `pati-park-kafe-istanbul`) |
 | POST | `/venues` | ✅ | Submit a venue (lands as `pending`) |
 | PATCH | `/venues/:id` | ✅ | Owner/admin edits (location changes blocked) |
 | GET | `/venues/:id/reviews` | — | Paginated published reviews |
-| POST | `/venues/:id/reviews` | ✅ | Create review (comment ≥ 20 chars) |
+| POST | `/venues/:id/reviews` | ✅ | Create review (comment ≥ 20 chars); 10/min per IP |
 | DELETE | `/reviews/:id` | ✅ | Author or admin |
-| POST | `/reviews/:id/helpful` | ✅ | Idempotent helpful vote |
-| POST | `/reviews/:id/report` | ✅ | Moderation queue |
+| POST | `/reviews/:id/helpful` | ✅ | Idempotent helpful vote; 404 for unknown **or unpublished** reviews |
+| POST | `/reviews/:id/report` | ✅ | Moderation queue; 10/min per IP |
 | GET | `/search?q=` | — | Ranked full-text search |
-| POST | `/waitlist` | — | `{ email, city?, locale?, consent: true }` → 201; duplicate email → 409 |
+| POST | `/waitlist` | — | `{ email, city?, locale?, consent: true }` → 201; duplicate email → 409; 5/min per IP |
+
+### Venue list & detail details
+
+- **Age:** `age` (single age, 0–18) matches `ageMin <= age <= ageMax`.
+  `ageFrom` / `ageTo` (0–18, either may be omitted) match venues whose range
+  overlaps: `age_min <= ageTo AND age_max >= ageFrom`. `ageFrom > ageTo` → 400.
+- **Nearby:** `lat` + `lng` (+ `radiusMeters`, default 25 km) filters by
+  distance and fills `distanceMeters` (otherwise `null`).
+  `sort=distance` (nearest first; 400 without `lat`/`lng`) or `sort=rating`
+  (best rated first, distance as tie-break). Default: nearest first when
+  `lat`/`lng` are given, then rating.
+- **City names** are stored in the local spelling (`İstanbul`, `İzmir`,
+  `London`, `Berlin`); `?city=` and `GET /cities` use slugs (`istanbul`, `izmir`).
+- **`district`** (neighbourhood, e.g. `Kadıköy`, `Camden`, `Kreuzberg`) is on
+  list items and detail; `null` when unknown (venues submitted via the API).
+- **`categoryRatings`** on detail: `{ cleanliness, fun, safety }`, each the
+  1-decimal average of published reviews that rated that category (`null` if
+  none did); the whole object is `null` when the venue has no published reviews.
+
+### Rate limiting
+
+`@nestjs/throttler` runs as a global guard. Counters are **per client IP and
+per route**, in memory (fine for one instance; use a Redis store before
+scaling out). Over the limit the API returns `429` with the usual `ApiError`
+body and a `Retry-After` header.
+
+| Scope | Limit |
+|---|---|
+| Every route (default) | `RATE_LIMIT_MAX_REQUESTS` per `RATE_LIMIT_WINDOW_SECONDS` (default 120 / 60 s) |
+| `POST /waitlist` | 5 / min |
+| `POST /venues/:id/reviews`, `POST /reviews/:id/report` | 10 / min |
+
+`RATE_LIMIT_SKIP_IPS` (comma-separated) exempts trusted callers such as the
+web server, which renders/statically builds pages from a single IP
+(`127.0.0.1,::1` for local web builds). The API does not set Express
+`trust proxy`, so behind a reverse proxy every client shares the proxy's IP
+until that is configured.
 
 ### Development auth
 
@@ -133,7 +175,11 @@ These are deliberate fixes to gaps in the roadmap document:
   Turkish/German characters transliterated) and are *not* regenerated on rename,
   so published URLs stay stable. Collisions get an 8-char id suffix.
 - **City slugs are derived, not stored**: `kidspot_slugify(city)` backs both
-  `GET /cities` and the `?city=` filter (expression index).
+  `GET /cities` and the `?city=` filter (expression index). It transliterates
+  `İ`/`ı` to `i`, so `İstanbul` and `Istanbul` share the slug `istanbul`.
+- **Re-seeding an existing database** only fills a missing `district` and
+  corrects a city's spelling when the slug is unchanged (`Istanbul` → `İstanbul`);
+  everything else is still `ON CONFLICT DO NOTHING`. Venue slugs never change.
 - **Waitlist consent** is enforced twice: the DTO accepts only the JSON
   boolean `true`, and the table has `CHECK (consent = TRUE)`.
 
@@ -145,7 +191,7 @@ From the repo root:
 npm run build --workspace @kidspot/shared-types   # tsc
 npm run lint  --workspace @kidspot/api            # tsc --noEmit
 npm run build --workspace @kidspot/api            # nest build
-npm run test  --workspace @kidspot/api            # jest (no suites yet)
+npm run test  --workspace @kidspot/api            # jest
 ```
 
 From `apps/mobile`:
@@ -155,13 +201,13 @@ flutter analyze
 flutter test
 ```
 
-Status on this machine (2026-11-11): the four npm commands above pass
-(`jest` reports no suites — tests are still to be written). The Flutter
+Status on this machine (2026-11-12): the four npm commands above pass
+(`jest`: 7 suites, 83 tests). The Flutter
 platform folders (`android/`, `ios/`) were generated with `flutter create` and
 are committed as scaffolding.
 
 Against PostGIS in docker compose: every migration was applied, reverted
-(`db:revert` ×6) and re-applied; the seed was run twice without duplicates;
+(`db:revert` ×6 on 2026-11-11, 007 on 2026-11-12) and re-applied; the seed was run twice without duplicates;
 every endpoint in the table above was called with `curl`, including the
 validation and error paths (400/401/403/404/409).
 

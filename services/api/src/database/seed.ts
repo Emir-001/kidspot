@@ -1,10 +1,13 @@
 /**
  * Idempotent demo seed: one venue-owner account, a handful of demo parents,
- * 43 fictional venues across Istanbul, Ankara, Izmir, London and Berlin,
+ * 43 fictional venues across İstanbul, Ankara, İzmir, London and Berlin,
  * opening hours and reviews. Run after `npm run db:migrate`.
  *
  * Every row has a fixed id and is inserted with ON CONFLICT DO NOTHING, so
  * re-running is safe and never overwrites edits made through the API.
+ * Exception for existing seed venues: a missing `district` is filled in, and
+ * a city spelt differently but with the same slug (e.g. 'Istanbul' ->
+ * 'İstanbul') is corrected. City slugs and venue slugs do not change.
  * Venue/business names are invented; coordinates are real neighbourhoods.
  */
 import { config as loadEnv } from 'dotenv';
@@ -23,9 +26,9 @@ interface SeedCity {
   timezone: string;
 }
 
-const ISTANBUL: SeedCity = { city: 'Istanbul', country: 'TR', timezone: 'Europe/Istanbul' };
+const ISTANBUL: SeedCity = { city: 'İstanbul', country: 'TR', timezone: 'Europe/Istanbul' };
 const ANKARA: SeedCity = { city: 'Ankara', country: 'TR', timezone: 'Europe/Istanbul' };
-const IZMIR: SeedCity = { city: 'Izmir', country: 'TR', timezone: 'Europe/Istanbul' };
+const IZMIR: SeedCity = { city: 'İzmir', country: 'TR', timezone: 'Europe/Istanbul' };
 const LONDON: SeedCity = { city: 'London', country: 'GB', timezone: 'Europe/London' };
 const BERLIN: SeedCity = { city: 'Berlin', country: 'DE', timezone: 'Europe/Berlin' };
 
@@ -70,6 +73,8 @@ interface SeedVenue {
   lat: number;
   lng: number;
   address: string;
+  /** Neighbourhood / district ("semt"). */
+  district: string;
   location: SeedCity;
   priceRange: 'free' | 'low' | 'medium' | 'high';
   indoor: boolean;
@@ -89,7 +94,8 @@ const VENUES: SeedVenue[] = [
     description:
       'Bahçeli, oyun alanı olan aile kafesi. Bebek bakım odası ve kapalı oyun alanı mevcuttur.',
     venueType: 'cafe', ageMin: 0, ageMax: 10, lat: 41.0431, lng: 29.0094,
-    address: 'Beşiktaş, İstanbul', location: ISTANBUL, priceRange: 'medium',
+    address: 'Beşiktaş, İstanbul', district: 'Beşiktaş',
+    location: ISTANBUL, priceRange: 'medium',
     indoor: true, outdoor: true, parking: false, babyChanging: true, accessible: true,
     hours: HOURS.standard,
   },
@@ -99,7 +105,8 @@ const VENUES: SeedVenue[] = [
     description:
       '3-12 yaş için interaktif bilim ve keşif sergileri. Hafta sonu atölyeleri düzenlenir.',
     venueType: 'museum', ageMin: 3, ageMax: 12, lat: 41.0082, lng: 28.9784,
-    address: 'Fatih, İstanbul', location: ISTANBUL, priceRange: 'low',
+    address: 'Fatih, İstanbul', district: 'Fatih',
+    location: ISTANBUL, priceRange: 'low',
     indoor: true, outdoor: false, parking: true, babyChanging: true, accessible: true,
     hours: HOURS.standard,
   },
@@ -109,7 +116,8 @@ const VENUES: SeedVenue[] = [
     description:
       'Ücretsiz açık hava oyun parkı. Gölgelik alanlar, su çeşmesi ve piknik masaları bulunur.',
     venueType: 'playground', ageMin: 0, ageMax: 12, lat: 41.0789, lng: 29.0501,
-    address: 'Sarıyer, İstanbul', location: ISTANBUL, priceRange: 'free',
+    address: 'Sarıyer, İstanbul', district: 'Sarıyer',
+    location: ISTANBUL, priceRange: 'free',
     indoor: false, outdoor: true, parking: true, babyChanging: false, accessible: true,
     hours: HOURS.standard,
   },
@@ -119,7 +127,8 @@ const VENUES: SeedVenue[] = [
     description:
       'Deniz kenarında kauçuk zeminli oyun parkı. Salıncaklar, kaydıraklar ve bisiklet yolu hemen yanında.',
     venueType: 'playground', ageMin: 1, ageMax: 10, lat: 40.9805, lng: 29.0262,
-    address: 'Moda Sahili, Kadıköy, İstanbul', location: ISTANBUL, priceRange: 'free',
+    address: 'Moda Sahili, Kadıköy, İstanbul', district: 'Kadıköy',
+    location: ISTANBUL, priceRange: 'free',
     indoor: false, outdoor: true, parking: false, babyChanging: false, accessible: true,
     hours: HOURS.park,
   },
@@ -129,7 +138,8 @@ const VENUES: SeedVenue[] = [
     description:
       'Çocuklara özel mahalle kütüphanesi. Cumartesi sabahları masal saati ve resimli kitap köşesi.',
     venueType: 'library', ageMin: 0, ageMax: 12, lat: 41.0365, lng: 29.0315,
-    address: 'Kuzguncuk, Üsküdar, İstanbul', location: ISTANBUL, priceRange: 'free',
+    address: 'Kuzguncuk, Üsküdar, İstanbul', district: 'Üsküdar',
+    location: ISTANBUL, priceRange: 'free',
     indoor: true, outdoor: false, parking: false, babyChanging: true, accessible: false,
     hours: HOURS.library,
   },
@@ -139,7 +149,8 @@ const VENUES: SeedVenue[] = [
     description:
       'Trambolin, top havuzu ve tırmanma duvarı olan kapalı oyun merkezi. 0-3 yaş için ayrı bebek alanı.',
     venueType: 'indoor_play', ageMin: 1, ageMax: 12, lat: 40.9923, lng: 29.1244,
-    address: 'Ataşehir, İstanbul', location: ISTANBUL, priceRange: 'medium',
+    address: 'Ataşehir, İstanbul', district: 'Ataşehir',
+    location: ISTANBUL, priceRange: 'medium',
     indoor: true, outdoor: false, parking: true, babyChanging: true, accessible: true,
     hours: HOURS.indoorPlay,
   },
@@ -149,7 +160,8 @@ const VENUES: SeedVenue[] = [
     description:
       'Boğaz manzaralı restoran; çocuk menüsü, mama sandalyesi ve gözetmenli küçük oyun odası var.',
     venueType: 'restaurant', ageMin: 0, ageMax: 14, lat: 41.077, lng: 29.0435,
-    address: 'Bebek, Beşiktaş, İstanbul', location: ISTANBUL, priceRange: 'high',
+    address: 'Bebek, Beşiktaş, İstanbul', district: 'Beşiktaş',
+    location: ISTANBUL, priceRange: 'high',
     indoor: true, outdoor: true, parking: true, babyChanging: true, accessible: true,
     hours: HOURS.restaurant,
   },
@@ -159,7 +171,8 @@ const VENUES: SeedVenue[] = [
     description:
       'Ağaçlık piknik alanı; mangal yerleri, geniş çimenlik ve kısa yürüyüş parkurları. Otopark ücretlidir.',
     venueType: 'park', ageMin: 0, ageMax: 18, lat: 41.1766, lng: 28.9862,
-    address: 'Bahçeköy, Sarıyer, İstanbul', location: ISTANBUL, priceRange: 'low',
+    address: 'Bahçeköy, Sarıyer, İstanbul', district: 'Sarıyer',
+    location: ISTANBUL, priceRange: 'low',
     indoor: false, outdoor: true, parking: true, babyChanging: false, accessible: false,
     hours: HOURS.park,
   },
@@ -169,7 +182,8 @@ const VENUES: SeedVenue[] = [
     description:
       'Küçükler için sığ havuzlu ve mini kaydıraklı su parkı. Can kurtaranlar tüm havuzlarda görevli.',
     venueType: 'aquapark', ageMin: 3, ageMax: 16, lat: 40.985, lng: 28.64,
-    address: 'Beylikdüzü, İstanbul', location: ISTANBUL, priceRange: 'high',
+    address: 'Beylikdüzü, İstanbul', district: 'Beylikdüzü',
+    location: ISTANBUL, priceRange: 'high',
     indoor: false, outdoor: true, parking: true, babyChanging: true, accessible: false,
     hours: HOURS.aquapark, verified: false,
   },
@@ -179,7 +193,8 @@ const VENUES: SeedVenue[] = [
     description:
       'Keçi, tavşan ve midilliyle tanışılabilen eğitim çiftliği. Hafta sonu yemleme etkinlikleri yapılır.',
     venueType: 'zoo', ageMin: 2, ageMax: 12, lat: 41.001, lng: 28.779,
-    address: 'Küçükçekmece, İstanbul', location: ISTANBUL, priceRange: 'medium',
+    address: 'Küçükçekmece, İstanbul', district: 'Küçükçekmece',
+    location: ISTANBUL, priceRange: 'medium',
     indoor: false, outdoor: true, parking: true, babyChanging: false, accessible: true,
     hours: HOURS.zoo,
   },
@@ -191,7 +206,8 @@ const VENUES: SeedVenue[] = [
     description:
       'Çankaya’nın merkezinde gölgeli, çitle çevrili oyun alanı. Banklar ve yakında kafeler var.',
     venueType: 'playground', ageMin: 0, ageMax: 10, lat: 39.9027, lng: 32.8614,
-    address: 'Çankaya, Ankara', location: ANKARA, priceRange: 'free',
+    address: 'Çankaya, Ankara', district: 'Çankaya',
+    location: ANKARA, priceRange: 'free',
     indoor: false, outdoor: true, parking: false, babyChanging: false, accessible: true,
     hours: HOURS.park,
   },
@@ -201,7 +217,8 @@ const VENUES: SeedVenue[] = [
     description:
       'Deney masaları, planetaryum gösterisi ve robotik atölyeleriyle uygulamalı bilim merkezi.',
     venueType: 'museum', ageMin: 5, ageMax: 14, lat: 39.918, lng: 32.854,
-    address: 'Kızılay, Çankaya, Ankara', location: ANKARA, priceRange: 'low',
+    address: 'Kızılay, Çankaya, Ankara', district: 'Çankaya',
+    location: ANKARA, priceRange: 'low',
     indoor: true, outdoor: false, parking: false, babyChanging: true, accessible: true,
     hours: HOURS.museum,
   },
@@ -211,7 +228,8 @@ const VENUES: SeedVenue[] = [
     description:
       'Rol yapma köşeleri, yumuşak oyun parkuru ve doğum günü salonu olan kapalı oyun evi.',
     venueType: 'indoor_play', ageMin: 1, ageMax: 8, lat: 39.88, lng: 32.69,
-    address: 'Çayyolu, Çankaya, Ankara', location: ANKARA, priceRange: 'medium',
+    address: 'Çayyolu, Çankaya, Ankara', district: 'Çankaya',
+    location: ANKARA, priceRange: 'medium',
     indoor: true, outdoor: false, parking: true, babyChanging: true, accessible: true,
     hours: HOURS.indoorPlay,
   },
@@ -221,7 +239,8 @@ const VENUES: SeedVenue[] = [
     description:
       'Göl çevresinde bisiklet ve yürüyüş yolu, piknik alanları ve küçük bir oyun parkı.',
     venueType: 'park', ageMin: 0, ageMax: 18, lat: 39.827, lng: 32.832,
-    address: 'Gölbaşı, Ankara', location: ANKARA, priceRange: 'free',
+    address: 'Gölbaşı, Ankara', district: 'Gölbaşı',
+    location: ANKARA, priceRange: 'free',
     indoor: false, outdoor: true, parking: true, babyChanging: false, accessible: false,
     hours: HOURS.park,
   },
@@ -231,7 +250,8 @@ const VENUES: SeedVenue[] = [
     description:
       'Yaş gruplarına göre ayrılmış okuma köşeleri ve hafta içi ödev destek saatleri.',
     venueType: 'library', ageMin: 3, ageMax: 14, lat: 39.9208, lng: 32.8541,
-    address: 'Kızılay, Çankaya, Ankara', location: ANKARA, priceRange: 'free',
+    address: 'Kızılay, Çankaya, Ankara', district: 'Çankaya',
+    location: ANKARA, priceRange: 'free',
     indoor: true, outdoor: false, parking: false, babyChanging: true, accessible: true,
     hours: HOURS.library,
   },
@@ -241,7 +261,8 @@ const VENUES: SeedVenue[] = [
     description:
       'Bahçeli ev yemekleri restoranı; çocuk porsiyonları ve bahçede kum havuzu bulunur.',
     venueType: 'restaurant', ageMin: 0, ageMax: 12, lat: 39.895, lng: 32.71,
-    address: 'Ümitköy, Çankaya, Ankara', location: ANKARA, priceRange: 'medium',
+    address: 'Ümitköy, Çankaya, Ankara', district: 'Çankaya',
+    location: ANKARA, priceRange: 'medium',
     indoor: true, outdoor: true, parking: true, babyChanging: true, accessible: true,
     hours: HOURS.restaurant,
   },
@@ -251,7 +272,8 @@ const VENUES: SeedVenue[] = [
     description:
       'Çiftlik hayvanları ve kuşlarla küçük ölçekli hayvan köyü. Hafta sonu sevgi saatleri yapılır.',
     venueType: 'zoo', ageMin: 2, ageMax: 12, lat: 39.95, lng: 32.67,
-    address: 'Etimesgut, Ankara', location: ANKARA, priceRange: 'low',
+    address: 'Etimesgut, Ankara', district: 'Etimesgut',
+    location: ANKARA, priceRange: 'low',
     indoor: false, outdoor: true, parking: true, babyChanging: false, accessible: true,
     hours: HOURS.zoo, verified: false,
   },
@@ -261,7 +283,8 @@ const VENUES: SeedVenue[] = [
     description:
       'Ebeveynler için kahve, çocuklar için boyama masası ve kitap rafı olan sakin mahalle kafesi.',
     venueType: 'cafe', ageMin: 0, ageMax: 8, lat: 39.923, lng: 32.824,
-    address: 'Bahçelievler, Çankaya, Ankara', location: ANKARA, priceRange: 'low',
+    address: 'Bahçelievler, Çankaya, Ankara', district: 'Çankaya',
+    location: ANKARA, priceRange: 'low',
     indoor: true, outdoor: false, parking: false, babyChanging: true, accessible: false,
     hours: HOURS.cafe,
   },
@@ -273,7 +296,8 @@ const VENUES: SeedVenue[] = [
     description:
       'Kordon boyunda deniz manzaralı oyun parkı. Akşamüstü serinliğinde en kalabalık saatlerini yaşar.',
     venueType: 'playground', ageMin: 1, ageMax: 10, lat: 38.437, lng: 27.142,
-    address: 'Alsancak, Konak, İzmir', location: IZMIR, priceRange: 'free',
+    address: 'Alsancak, Konak, İzmir', district: 'Konak',
+    location: IZMIR, priceRange: 'free',
     indoor: false, outdoor: true, parking: false, babyChanging: false, accessible: true,
     hours: HOURS.park,
   },
@@ -283,7 +307,8 @@ const VENUES: SeedVenue[] = [
     description:
       'Akvaryumlar, dokunma havuzu ve deniz canlıları üzerine interaktif sergiler.',
     venueType: 'museum', ageMin: 3, ageMax: 14, lat: 38.4189, lng: 27.1287,
-    address: 'Konak, İzmir', location: IZMIR, priceRange: 'low',
+    address: 'Konak, İzmir', district: 'Konak',
+    location: IZMIR, priceRange: 'low',
     indoor: true, outdoor: false, parking: false, babyChanging: true, accessible: true,
     hours: HOURS.museum,
   },
@@ -293,7 +318,8 @@ const VENUES: SeedVenue[] = [
     description:
       'Çok katlı yumuşak oyun parkuru, mini go-kart pisti ve ebeveyn dinlenme alanı.',
     venueType: 'indoor_play', ageMin: 2, ageMax: 12, lat: 38.462, lng: 27.217,
-    address: 'Bornova, İzmir', location: IZMIR, priceRange: 'medium',
+    address: 'Bornova, İzmir', district: 'Bornova',
+    location: IZMIR, priceRange: 'medium',
     indoor: true, outdoor: false, parking: true, babyChanging: true, accessible: true,
     hours: HOURS.indoorPlay,
   },
@@ -303,7 +329,8 @@ const VENUES: SeedVenue[] = [
     description:
       'Şehrin ortasında geniş çimenlik, gölet ve bisiklet alanı olan aile parkı.',
     venueType: 'park', ageMin: 0, ageMax: 18, lat: 38.43, lng: 27.145,
-    address: 'Konak, İzmir', location: IZMIR, priceRange: 'free',
+    address: 'Konak, İzmir', district: 'Konak',
+    location: IZMIR, priceRange: 'free',
     indoor: false, outdoor: true, parking: false, babyChanging: false, accessible: true,
     hours: HOURS.park,
   },
@@ -313,7 +340,8 @@ const VENUES: SeedVenue[] = [
     description:
       'Sahil yolunda bahçeli kafe; kum havuzu ve çocuklar için smoothie menüsü var.',
     venueType: 'cafe', ageMin: 0, ageMax: 10, lat: 38.46, lng: 27.11,
-    address: 'Karşıyaka, İzmir', location: IZMIR, priceRange: 'medium',
+    address: 'Karşıyaka, İzmir', district: 'Karşıyaka',
+    location: IZMIR, priceRange: 'medium',
     indoor: true, outdoor: true, parking: false, babyChanging: true, accessible: true,
     hours: HOURS.cafe,
   },
@@ -323,7 +351,8 @@ const VENUES: SeedVenue[] = [
     description:
       'Zeytinlik içinde Ege mutfağı; geniş bahçe, salıncaklar ve çocuk menüsü sunar.',
     venueType: 'restaurant', ageMin: 0, ageMax: 14, lat: 38.323, lng: 26.765,
-    address: 'Urla, İzmir', location: IZMIR, priceRange: 'medium',
+    address: 'Urla, İzmir', district: 'Urla',
+    location: IZMIR, priceRange: 'medium',
     indoor: true, outdoor: true, parking: true, babyChanging: false, accessible: false,
     hours: HOURS.restaurant,
   },
@@ -333,7 +362,8 @@ const VENUES: SeedVenue[] = [
     description:
       'Dalga havuzu, tembel nehir ve 1,2 m boy altı çocuklar için ayrı minik havuz.',
     venueType: 'aquapark', ageMin: 3, ageMax: 18, lat: 38.324, lng: 26.306,
-    address: 'Çeşme, İzmir', location: IZMIR, priceRange: 'high',
+    address: 'Çeşme, İzmir', district: 'Çeşme',
+    location: IZMIR, priceRange: 'high',
     indoor: false, outdoor: true, parking: true, babyChanging: true, accessible: false,
     hours: HOURS.aquapark,
   },
@@ -343,7 +373,8 @@ const VENUES: SeedVenue[] = [
     description:
       'Kuş gözlem noktası ve çiftlik hayvanlarıyla küçük doğa çiftliği. Okul gruplarına rehberli tur.',
     venueType: 'zoo', ageMin: 2, ageMax: 14, lat: 38.495, lng: 27.06,
-    address: 'Çiğli, İzmir', location: IZMIR, priceRange: 'low',
+    address: 'Çiğli, İzmir', district: 'Çiğli',
+    location: IZMIR, priceRange: 'low',
     indoor: false, outdoor: true, parking: true, babyChanging: false, accessible: true,
     hours: HOURS.zoo,
   },
@@ -355,7 +386,8 @@ const VENUES: SeedVenue[] = [
     description:
       'Hands-on science galleries for under-12s with a dedicated toddler zone and weekend workshops.',
     venueType: 'museum', ageMin: 0, ageMax: 12, lat: 51.4967, lng: -0.1764,
-    address: 'Exhibition Road, South Kensington, London', location: LONDON, priceRange: 'free',
+    address: 'Exhibition Road, South Kensington, London', district: 'South Kensington',
+    location: LONDON, priceRange: 'free',
     indoor: true, outdoor: false, parking: false, babyChanging: true, accessible: true,
     hours: HOURS.museum,
   },
@@ -365,7 +397,8 @@ const VENUES: SeedVenue[] = [
     description:
       'Fenced playground with rope bridges, a sandpit and separate equipment for under-5s.',
     venueType: 'playground', ageMin: 1, ageMax: 12, lat: 51.539, lng: -0.16,
-    address: 'Primrose Hill, Camden, London', location: LONDON, priceRange: 'free',
+    address: 'Primrose Hill, Camden, London', district: 'Camden',
+    location: LONDON, priceRange: 'free',
     indoor: false, outdoor: true, parking: false, babyChanging: false, accessible: true,
     hours: HOURS.park,
   },
@@ -375,7 +408,8 @@ const VENUES: SeedVenue[] = [
     description:
       'Three-level soft play frame, baby area and a café overlooking the play floor.',
     venueType: 'indoor_play', ageMin: 0, ageMax: 10, lat: 51.462, lng: -0.138,
-    address: 'Clapham, London', location: LONDON, priceRange: 'medium',
+    address: 'Clapham, London', district: 'Clapham',
+    location: LONDON, priceRange: 'medium',
     indoor: true, outdoor: false, parking: false, babyChanging: true, accessible: true,
     hours: HOURS.indoorPlay,
   },
@@ -385,7 +419,8 @@ const VENUES: SeedVenue[] = [
     description:
       'Thames-side restaurant with a kids-eat-free weekday lunch, high chairs and crayons on every table.',
     venueType: 'restaurant', ageMin: 0, ageMax: 14, lat: 51.507, lng: -0.116,
-    address: 'South Bank, London', location: LONDON, priceRange: 'medium',
+    address: 'South Bank, London', district: 'South Bank',
+    location: LONDON, priceRange: 'medium',
     indoor: true, outdoor: true, parking: false, babyChanging: true, accessible: true,
     hours: HOURS.restaurant,
   },
@@ -395,7 +430,8 @@ const VENUES: SeedVenue[] = [
     description:
       'Bright reading rooms, Saturday rhyme time and a summer reading challenge for school-age kids.',
     venueType: 'library', ageMin: 0, ageMax: 14, lat: 51.538, lng: -0.103,
-    address: 'Upper Street, Islington, London', location: LONDON, priceRange: 'free',
+    address: 'Upper Street, Islington, London', district: 'Islington',
+    location: LONDON, priceRange: 'free',
     indoor: true, outdoor: false, parking: false, babyChanging: true, accessible: true,
     hours: HOURS.library,
   },
@@ -405,7 +441,8 @@ const VENUES: SeedVenue[] = [
     description:
       'Woodland trails, a natural play area with logs and boulders, and open meadows for picnics.',
     venueType: 'park', ageMin: 0, ageMax: 18, lat: 51.56, lng: -0.165,
-    address: 'Hampstead, London', location: LONDON, priceRange: 'free',
+    address: 'Hampstead, London', district: 'Hampstead',
+    location: LONDON, priceRange: 'free',
     indoor: false, outdoor: true, parking: false, babyChanging: false, accessible: false,
     hours: HOURS.park,
   },
@@ -415,7 +452,8 @@ const VENUES: SeedVenue[] = [
     description:
       'Community farm with goats, pigs and chickens; free entry and pony rides on weekends.',
     venueType: 'zoo', ageMin: 1, ageMax: 12, lat: 51.545, lng: -0.055,
-    address: 'Hackney, London', location: LONDON, priceRange: 'free',
+    address: 'Hackney, London', district: 'Hackney',
+    location: LONDON, priceRange: 'free',
     indoor: false, outdoor: true, parking: false, babyChanging: true, accessible: true,
     hours: HOURS.zoo,
   },
@@ -425,7 +463,8 @@ const VENUES: SeedVenue[] = [
     description:
       'Neighbourhood café with a play corner, buggy parking and a babyccino on the menu.',
     venueType: 'cafe', ageMin: 0, ageMax: 6, lat: 51.481, lng: -0.009,
-    address: 'Greenwich, London', location: LONDON, priceRange: 'low',
+    address: 'Greenwich, London', district: 'Greenwich',
+    location: LONDON, priceRange: 'low',
     indoor: true, outdoor: false, parking: false, babyChanging: true, accessible: true,
     hours: HOURS.cafe, verified: false,
   },
@@ -437,7 +476,8 @@ const VENUES: SeedVenue[] = [
     description:
       'Mitmach-Museum mit Experimentierstationen, Bauecke und Ferienworkshops für Kinder.',
     venueType: 'museum', ageMin: 3, ageMax: 12, lat: 52.52, lng: 13.401,
-    address: 'Mitte, Berlin', location: BERLIN, priceRange: 'low',
+    address: 'Mitte, Berlin', district: 'Mitte',
+    location: BERLIN, priceRange: 'low',
     indoor: true, outdoor: false, parking: false, babyChanging: true, accessible: true,
     hours: HOURS.museum,
   },
@@ -447,7 +487,8 @@ const VENUES: SeedVenue[] = [
     description:
       'Großer Wasserspielplatz mit Matschanlage, Kletterturm und schattigen Sitzplätzen.',
     venueType: 'playground', ageMin: 1, ageMax: 12, lat: 52.5145, lng: 13.35,
-    address: 'Tiergarten, Berlin', location: BERLIN, priceRange: 'free',
+    address: 'Tiergarten, Berlin', district: 'Tiergarten',
+    location: BERLIN, priceRange: 'free',
     indoor: false, outdoor: true, parking: false, babyChanging: false, accessible: true,
     hours: HOURS.park,
   },
@@ -457,7 +498,8 @@ const VENUES: SeedVenue[] = [
     description:
       'Indoor-Spielhalle mit Kletterlandschaft, Trampolinen und Kleinkindbereich.',
     venueType: 'indoor_play', ageMin: 1, ageMax: 12, lat: 52.539, lng: 13.424,
-    address: 'Prenzlauer Berg, Berlin', location: BERLIN, priceRange: 'medium',
+    address: 'Prenzlauer Berg, Berlin', district: 'Prenzlauer Berg',
+    location: BERLIN, priceRange: 'medium',
     indoor: true, outdoor: false, parking: true, babyChanging: true, accessible: true,
     hours: HOURS.indoorPlay,
   },
@@ -467,7 +509,8 @@ const VENUES: SeedVenue[] = [
     description:
       'Familienrestaurant an der Spree mit Kinderkarte, Spielecke und Terrasse.',
     venueType: 'restaurant', ageMin: 0, ageMax: 14, lat: 52.505, lng: 13.44,
-    address: 'Friedrichshain, Berlin', location: BERLIN, priceRange: 'medium',
+    address: 'Friedrichshain, Berlin', district: 'Friedrichshain',
+    location: BERLIN, priceRange: 'medium',
     indoor: true, outdoor: true, parking: false, babyChanging: true, accessible: true,
     hours: HOURS.restaurant,
   },
@@ -477,7 +520,8 @@ const VENUES: SeedVenue[] = [
     description:
       'Kinderbibliothek mit Vorlesestunden, Bilderbuchkino und mehrsprachigen Büchern.',
     venueType: 'library', ageMin: 0, ageMax: 12, lat: 52.499, lng: 13.403,
-    address: 'Kreuzberg, Berlin', location: BERLIN, priceRange: 'free',
+    address: 'Kreuzberg, Berlin', district: 'Kreuzberg',
+    location: BERLIN, priceRange: 'free',
     indoor: true, outdoor: false, parking: false, babyChanging: true, accessible: true,
     hours: HOURS.library,
   },
@@ -487,7 +531,8 @@ const VENUES: SeedVenue[] = [
     description:
       'Weitläufiger Park mit Liegewiesen, Rodelhügel im Winter und mehreren Spielplätzen.',
     venueType: 'park', ageMin: 0, ageMax: 18, lat: 52.528, lng: 13.434,
-    address: 'Friedrichshain, Berlin', location: BERLIN, priceRange: 'free',
+    address: 'Friedrichshain, Berlin', district: 'Friedrichshain',
+    location: BERLIN, priceRange: 'free',
     indoor: false, outdoor: true, parking: false, babyChanging: false, accessible: true,
     hours: HOURS.park,
   },
@@ -497,7 +542,8 @@ const VENUES: SeedVenue[] = [
     description:
       'Kinderbauernhof mit Ziegen, Schafen und Kaninchen; Kinder dürfen beim Füttern helfen.',
     venueType: 'zoo', ageMin: 2, ageMax: 12, lat: 52.57, lng: 13.41,
-    address: 'Pankow, Berlin', location: BERLIN, priceRange: 'free',
+    address: 'Pankow, Berlin', district: 'Pankow',
+    location: BERLIN, priceRange: 'free',
     indoor: false, outdoor: true, parking: false, babyChanging: false, accessible: true,
     hours: HOURS.zoo,
   },
@@ -507,7 +553,8 @@ const VENUES: SeedVenue[] = [
     description:
       'Familiencafé mit Spielzimmer, Kinderwagenstellplatz und hausgemachtem Kuchen.',
     venueType: 'cafe', ageMin: 0, ageMax: 6, lat: 52.488, lng: 13.35,
-    address: 'Schöneberg, Berlin', location: BERLIN, priceRange: 'low',
+    address: 'Schöneberg, Berlin', district: 'Schöneberg',
+    location: BERLIN, priceRange: 'low',
     indoor: true, outdoor: false, parking: false, babyChanging: true, accessible: false,
     hours: HOURS.cafe,
   },
@@ -517,7 +564,8 @@ const VENUES: SeedVenue[] = [
     description:
       'Hallenbad mit Wellenbecken, Kinderrutschen und beheiztem Planschbecken für Kleinkinder.',
     venueType: 'aquapark', ageMin: 0, ageMax: 16, lat: 52.535, lng: 13.2,
-    address: 'Spandau, Berlin', location: BERLIN, priceRange: 'high',
+    address: 'Spandau, Berlin', district: 'Spandau',
+    location: BERLIN, priceRange: 'high',
     indoor: true, outdoor: false, parking: true, babyChanging: true, accessible: true,
     hours: HOURS.aquapark, verified: false,
   },
@@ -629,15 +677,24 @@ async function main(): Promise<void> {
            id, owner_user_id, name, description, venue_type, age_min, age_max,
            location, address, city, country, timezone, price_range,
            has_parking, has_baby_changing, is_accessible, is_indoor, is_outdoor,
-           status, verified
+           status, verified, district
          ) VALUES (
            $1, $2, $3, $4, $5, $6, $7,
            ST_SetSRID(ST_MakePoint($9, $8), 4326)::geography,
            $10, $11, $12, $13, $14,
            $15, $16, $17, $18, $19,
-           'published', $20
+           'published', $20, $21
          )
-         ON CONFLICT (id) DO NOTHING`,
+         ON CONFLICT (id) DO UPDATE SET
+           city = CASE
+                    WHEN kidspot_slugify(venues.city) = kidspot_slugify(EXCLUDED.city)
+                    THEN EXCLUDED.city
+                    ELSE venues.city
+                  END,
+           district = coalesce(venues.district, EXCLUDED.district)
+         WHERE venues.district IS NULL
+            OR (venues.city IS DISTINCT FROM EXCLUDED.city
+                AND kidspot_slugify(venues.city) = kidspot_slugify(EXCLUDED.city))`,
         [
           venue.id,
           OWNER_ID,
@@ -659,6 +716,7 @@ async function main(): Promise<void> {
           venue.indoor,
           venue.outdoor,
           venue.verified ?? true,
+          venue.district,
         ],
       );
 

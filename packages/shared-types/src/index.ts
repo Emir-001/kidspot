@@ -61,7 +61,10 @@ export interface VenueSummary {
   slug: string;
   name: string;
   venueType: VenueType;
+  /** Display name in the local spelling, e.g. "İstanbul", "London". */
   city: string;
+  /** Neighbourhood / district ("semt"), e.g. "Kadıköy", "Camden"; null when unknown. */
+  district: string | null;
   country: string; // ISO 3166-1 alpha-2
   ageMin: number;
   ageMax: number;
@@ -90,7 +93,21 @@ export interface VenueDetail extends VenueSummary {
   openingHours: OpeningHours[];
   photos: VenuePhoto[];
   status: VenueStatus;
+  /** Category averages over published reviews; null when there are none. */
+  categoryRatings: VenueCategoryRatings | null;
 }
+
+/**
+ * Averages (1 decimal) of the optional per-category review ratings (1–5).
+ * A field is null when no published review rated that category.
+ */
+export interface VenueCategoryRatings {
+  cleanliness: number | null;
+  fun: number | null;
+  safety: number | null;
+}
+
+export type VenueSort = 'distance' | 'rating';
 
 export interface Review {
   id: string;
@@ -131,7 +148,19 @@ export interface VenueSearchQuery {
   lat?: number;
   lng?: number;
   radiusMeters?: number;
+  /** Single age (0–18): venues where ageMin <= age <= ageMax. */
   age?: number;
+  /**
+   * Age range (0–18, either bound optional): venues whose [ageMin, ageMax]
+   * overlaps [ageFrom, ageTo]. ageFrom > ageTo -> 400.
+   */
+  ageFrom?: number;
+  ageTo?: number;
+  /**
+   * Default: nearest first when lat/lng are given, then rating.
+   * `distance` requires lat/lng (400 otherwise); `rating` = best rated first.
+   */
+  sort?: VenueSort;
   venueType?: VenueType;
   openNow?: boolean;
   priceRange?: PriceRange;

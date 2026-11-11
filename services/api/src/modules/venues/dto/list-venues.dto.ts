@@ -27,6 +27,8 @@ export const VENUE_TYPES = [
 
 export const PRICE_RANGES = ['free', 'low', 'medium', 'high'] as const;
 
+export const VENUE_SORTS = ['distance', 'rating'] as const;
+
 export class ListVenuesDto extends PaginationDto {
   @IsOptional()
   @IsString()
@@ -60,6 +62,26 @@ export class ListVenuesDto extends PaginationDto {
   @Min(0)
   @Max(18)
   age?: number;
+
+  /** Age range filter: matches venues whose [ageMin, ageMax] overlaps [ageFrom, ageTo]. */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(18)
+  ageFrom?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(18)
+  ageTo?: number;
+
+  /** `distance` requires lat/lng. Default: distance when lat/lng are given, then rating. */
+  @IsOptional()
+  @IsIn(VENUE_SORTS)
+  sort?: (typeof VENUE_SORTS)[number];
 
   @IsOptional()
   @IsIn(VENUE_TYPES)

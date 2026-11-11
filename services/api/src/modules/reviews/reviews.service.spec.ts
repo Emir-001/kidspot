@@ -33,7 +33,26 @@ describe('ReviewsService.markHelpful', () => {
 
     expect(error).toBeInstanceOf(NotFoundException);
     expect(error.getStatus()).toBe(404);
-    expect(query).toHaveBeenCalledWith('SELECT 1 FROM reviews WHERE id = $1', [REVIEW_ID]);
+    expect(query).toHaveBeenCalledWith(
+      "SELECT 1 FROM reviews WHERE id = $1 AND status = 'published'",
+      [REVIEW_ID],
+    );
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
+  it('yayınlanmamış (pending/rejected) review için 404 döner ve oy kaydetmez', async () => {
+    // The row exists, but only a status-agnostic lookup would find it.
+    const query = jest.fn(async (sql: string) =>
+      sql.includes("status = 'published'")
+        ? { rowCount: 0, rows: [] }
+        : { rowCount: 1, rows: [{ '?column?': 1 }] },
+    );
+    const { service, transaction } = setup(query);
+
+    const error = await captureRejection(service.markHelpful(user, REVIEW_ID));
+
+    expect(error).toBeInstanceOf(NotFoundException);
+    expect(error.getStatus()).toBe(404);
     expect(transaction).not.toHaveBeenCalled();
   });
 
