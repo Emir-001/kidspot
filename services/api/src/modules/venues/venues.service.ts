@@ -32,8 +32,11 @@ const IS_OPEN_NOW = `
   )
 `;
 
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
 const VENUE_COLUMNS = `
-  v.id, v.name, v.venue_type, v.city, v.country, v.age_min, v.age_max,
+  v.id, v.slug, v.name, v.venue_type, v.city, v.country, v.age_min, v.age_max,
   v.price_range, v.is_indoor, v.is_outdoor, v.verified,
   v.average_rating, v.review_count,
   ST_Y(v.location::geometry) AS lat,
@@ -42,6 +45,7 @@ const VENUE_COLUMNS = `
 
 interface VenueRow {
   id: string;
+  slug: string;
   name: string;
   venue_type: string;
   city: string;
@@ -64,6 +68,7 @@ interface VenueRow {
 function toVenueSummary(row: VenueRow) {
   return {
     id: row.id,
+    slug: row.slug,
     name: row.name,
     venueType: row.venue_type,
     city: row.city,
@@ -133,6 +138,10 @@ export class VenuesService {
     if (dto.venueType) {
       conditions.push(`v.venue_type = ${bind(dto.venueType)}`);
     }
+    if (dto.city) {
+      // Slugifying both sides accepts "istanbul", "Istanbul" and "İstanbul" alike.
+      conditions.push(`kidspot_slugify(v.city) = kidspot_slugify(${bind(dto.city)})`);
+    }
     if (dto.priceRange) {
       conditions.push(`v.price_range = ${bind(dto.priceRange)}`);
     }
@@ -176,9 +185,37 @@ export class VenuesService {
     };
   }
 
-  async getById(id: string) {
+  /** Published cities with their venue counts, busiest first. */
+  async listCities() {
+    const { rows } = await this.db.query<{
+      city: string;
+      country: string;
+      slug: string;
+      venue_count: number;
+    }>(
+      `SELECT v.city, v.country, kidspot_slugify(v.city) AS slug, count(*)::int AS venue_count
+       FROM venues v
+       WHERE v.status = 'published'
+       GROUP BY v.city, v.country
+       ORDER BY venue_count DESC, v.city ASC`,
+    );
+    return rows.map((row) => ({
+      city: row.city,
+      country: row.country,
+      slug: row.slug,
+      venueCount: row.venue_count,
+    }));
+  }
+
+  /** Detail lookup by UUID or by slug (web URLs use slugs). */
+  async getByIdOrSlug(idOrSlug: string) {
+    const isUuid = UUID_PATTERN.test(idOrSlug);
+    if (!isUuid && (idOrSlug.length > 160 || !SLUG_PATTERN.test(idOrSlug))) {
+      throw new BadRequestException('Expected a venue UUID or slug.');
+    }
+
     const { rows } = await this.db.query(
-      `SELECT v.id, v.name, v.description, v.venue_type, v.city, v.country,
+      `SELECT v.id, v.slug, v.name, v.description, v.venue_type, v.city, v.country,
               v.age_min, v.age_max, v.price_range, v.is_indoor, v.is_outdoor,
               v.verified, v.average_rating, v.review_count, v.status,
               v.address, v.phone, v.website, v.has_parking, v.has_wc,
@@ -204,8 +241,9 @@ export class VenuesService {
                 WHERE h.venue_id = v.id AND h.is_closed = FALSE
               ) AS opening_hours
        FROM venues v
-       WHERE v.id = $1 AND v.status IN ('published', 'pending')`,
-      [id],
+       WHERE ${isUuid ? 'v.id = $1' : 'v.slug = $1'}
+         AND v.status IN ('published', 'pending')`,
+      [isUuid ? idOrSlug.toLowerCase() : idOrSlug],
     );
 
     const row = rows[0];
@@ -215,6 +253,7 @@ export class VenuesService {
 
     return {
       id: row.id,
+      slug: row.slug,
       name: row.name,
       description: row.description,
       venueType: row.venue_type,
@@ -293,7 +332,7 @@ export class VenuesService {
       ],
     );
 
-    return this.getById(rows[0].id);
+    return this.getByIdOrSlug(rows[0].id);
   }
 
   async update(user: AuthenticatedUser, id: string, dto: UpdateVenueDto) {
@@ -356,6 +395,6 @@ export class VenuesService {
       );
     }
 
-    return this.getById(id);
+    return this.getByIdOrSlug(id);
   }
 }

@@ -159,6 +159,12 @@ export class ReviewsService {
   async markHelpful(user: AuthenticatedUser, reviewId: string) {
     await this.usersService.ensureProfile(user);
 
+    // Checked up front: otherwise the review_helpful FK violation surfaces as a 500.
+    const target = await this.db.query('SELECT 1 FROM reviews WHERE id = $1', [reviewId]);
+    if (!target.rowCount) {
+      throw new NotFoundException('Review not found.');
+    }
+
     const result = await this.db.transaction(async (client) => {
       const inserted = await client.query(
         `INSERT INTO review_helpful (review_id, user_id)

@@ -7,6 +7,7 @@ import { ReviewsModule } from './modules/reviews/reviews.module';
 import { SearchModule } from './modules/search/search.module';
 import { UsersModule } from './modules/users/users.module';
 import { VenuesModule } from './modules/venues/venues.module';
+import { WaitlistModule } from './modules/waitlist/waitlist.module';
 
 @Module({
   imports: [
@@ -18,6 +19,7 @@ import { VenuesModule } from './modules/venues/venues.module';
     VenuesModule,
     ReviewsModule,
     SearchModule,
+    WaitlistModule,
   ],
 })
 export class AppModule {}

@@ -65,6 +65,12 @@ export class ListVenuesDto extends PaginationDto {
   @IsIn(VENUE_TYPES)
   venueType?: (typeof VENUE_TYPES)[number];
 
+  /** City slug (see `GET /cities`); plain city names are accepted too. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  city?: string;
+
   @IsOptional()
   @IsIn(PRICE_RANGES)
   priceRange?: (typeof PRICE_RANGES)[number];

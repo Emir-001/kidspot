@@ -15,7 +15,9 @@ async function bootstrap(): Promise<void> {
       whitelist: true,
       transform: true,
       forbidNonWhitelisted: true,
-      transformOptions: { enableImplicitConversion: true },
+      // Implicit conversion is deliberately off: it turns any non-empty string
+      // into `true` for boolean fields (e.g. `?openNow=false`, `"consent":"false"`).
+      // Query DTOs declare `@Type(() => Number)` / `@Transform` explicitly instead.
     }),
   );
   app.useGlobalFilters(new HttpExceptionFilter());

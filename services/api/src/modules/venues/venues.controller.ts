@@ -26,9 +26,9 @@ export class VenuesController {
     return this.venuesService.list(query);
   }
 
-  @Get(':id')
-  getById(@Param('id', new ParseUUIDPipe()) id: string) {
-    return this.venuesService.getById(id);
+  @Get(':idOrSlug')
+  getByIdOrSlug(@Param('idOrSlug') idOrSlug: string) {
+    return this.venuesService.getByIdOrSlug(idOrSlug);
   }
 
   @Post()

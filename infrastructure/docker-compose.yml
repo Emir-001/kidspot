@@ -2,7 +2,7 @@ version: '3.9'
 
 # KidSpot local development stack.
 # Usage:  docker compose -f infrastructure/docker-compose.yml up -d
-# Requires Docker Desktop (not installed on this machine yet).
+# Requires Docker Desktop with the daemon running (`docker info`).
 
 services:
   postgres:

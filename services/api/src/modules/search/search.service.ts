@@ -30,7 +30,7 @@ export class SearchService {
     values.push(dto.limit ?? 20);
 
     const { rows } = await this.db.query(
-      `SELECT v.id, v.name, v.venue_type, v.city, v.country,
+      `SELECT v.id, v.slug, v.name, v.venue_type, v.city, v.country,
               v.age_min, v.age_max, v.price_range, v.average_rating, v.review_count,
               ST_Y(v.location::geometry) AS lat, ST_X(v.location::geometry) AS lng,
               ts_rank(v.search_vector, websearch_to_tsquery('simple', $1)) AS rank
@@ -45,6 +45,7 @@ export class SearchService {
       query: dto.q,
       items: rows.map((row) => ({
         id: row.id,
+        slug: row.slug,
         name: row.name,
         venueType: row.venue_type,
         city: row.city,

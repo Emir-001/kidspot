@@ -25,7 +25,7 @@ export class AuthService {
    * Creates or refreshes the product profile after a Supabase sign-up/sign-in.
    * Age gate: under-13 accounts stay unverified until a parent consents.
    */
-  async sync(authUser: AuthenticatedUser, input: AuthSyncDto): Promise<UserRecord> {
+  async sync(authUser: AuthenticatedUser, input: AuthSyncDto) {
     const email = authUser.email;
     if (!email) {
       throw new Error('Authenticated user has no email.');
@@ -44,11 +44,12 @@ export class AuthService {
 
     const { rows } = await this.db.query<UserRecord>(
       `INSERT INTO users (id, email, display_name, locale, birth_year, age_verified, parental_consent)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       VALUES ($1, $2, $3, COALESCE($4, 'en'), $5, $6, $7)
        ON CONFLICT (id) DO UPDATE
          SET email = EXCLUDED.email,
              display_name = COALESCE(EXCLUDED.display_name, users.display_name),
-             locale = COALESCE(EXCLUDED.locale, users.locale),
+             -- $4 (not EXCLUDED) so an omitted locale keeps the stored one.
+             locale = COALESCE($4, users.locale),
              age_verified = CASE WHEN EXCLUDED.age_verified THEN TRUE ELSE users.age_verified END,
              parental_consent = CASE
                  WHEN users.parental_consent = 'granted' THEN users.parental_consent
@@ -61,7 +62,7 @@ export class AuthService {
         authUser.id,
         email,
         input.displayName ?? null,
-        input.locale ?? 'en',
+        input.locale ?? null,
         input.birthYear ?? null,
         ageVerified,
         parentalConsent,
@@ -76,6 +77,18 @@ export class AuthService {
       );
     }
 
-    return rows[0];
+    const row = rows[0];
+    // Same camelCase shape as GET /users/me (shared-types `User`).
+    return {
+      id: row.id,
+      email: row.email,
+      displayName: row.display_name,
+      role: row.role,
+      locale: row.locale,
+      ageVerified: row.age_verified,
+      parentalConsent: row.parental_consent,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    };
   }
 }

@@ -7,6 +7,7 @@ schema and a Flutter client shell — not yet a launched product.
 ```
 kidspot/
 ├── apps/mobile/              Flutter client (iOS / Android)
+├── apps/web/                 Next.js website (dev server on :3001)
 ├── packages/shared-types/    API contract types shared across the repo
 ├── services/api/             NestJS REST API + PostgreSQL/PostGIS
 └── infrastructure/           docker-compose: postgres, redis, meilisearch
@@ -14,41 +15,58 @@ kidspot/
 
 ## What works today
 
+API rows marked ✅ were exercised end-to-end with `curl` against the API
+running on PostGIS 16 (docker compose) on 2026-11-11 — not just type-checked.
+
 | Area | Status |
 |---|---|
-| Database schema + migrations (PostGIS, triggers, rating aggregates) | ✅ |
-| Venue list with geo radius, age, type, price, open-now filters | ✅ |
-| Venue detail with hours + photos | ✅ |
+| Database schema + migrations 001–006, each reverted and re-applied | ✅ |
+| Demo seed: 43 venues in Istanbul, Ankara, Izmir, London, Berlin + 25 reviews | ✅ |
+| Venue list: geo radius, age, type, price, city, open-now (per-venue timezone) filters | ✅ |
+| Venue detail by UUID **or slug**, with hours + photos | ✅ |
+| Cities list with venue counts (for the website) | ✅ |
+| Website waitlist with mandatory KVKK/GDPR consent | ✅ |
 | Full-text search (Postgres FTS, Meilisearch-compatible contract) | ✅ |
-| Reviews: create / list / delete / helpful / report | ✅ |
-| Auth guard (Supabase JWT + dev bypass) | ✅ |
-| Profile, GDPR export, soft-delete request | ✅ |
+| Reviews: create / list / delete / helpful / report, rating aggregates via trigger | ✅ |
+| Auth guard: dev bypass (`x-dev-user-id`) | ✅ |
+| Auth guard: Supabase JWT verification | ⚠️ code only — no Supabase project configured |
+| Profile, `/auth/sync`, GDPR export, soft-delete request | ✅ |
 | Flutter: theme, API client, venue list + search | ✅ |
 | Flutter: map view, Supabase login, onboarding, push | ⬜ next |
-| Redis rate limiting, Meilisearch indexer, S3/R2 uploads | ⬜ next |
+| Redis rate limiting, Meilisearch indexer, S3/R2 uploads | ⬜ next (containers start, the API does not use them yet) |
+| Venue photos in the seed | ⬜ none — `photoUrl` is `null` for every seeded venue |
+| API unit tests | ⬜ jest + ts-jest configured, no suites yet |
 
 ## Quick start
 
 ### 1. Infrastructure
 
+Start Docker Desktop first (the daemon must be running — `docker info` should
+print a `Server Version`), then:
+
 ```bash
 docker compose -f infrastructure/docker-compose.yml up -d
 ```
 
-> Docker Desktop is required. It is **not** installed on the current machine,
-> so the steps below are verified at the type level only (see *Verification*).
+This starts PostGIS on `5432`, Redis on `6379` and Meilisearch on `7700`.
 
 ### 2. API
 
 ```bash
 cp services/api/.env.example services/api/.env
-npm install
-npm run db:migrate
-npm run db:seed
-npm run api:dev
+npm install            # from the repo root (npm workspaces)
+npm run db:migrate     # applies services/api/src/database/migrations/*.sql
+npm run db:seed        # idempotent; safe to re-run
+npm run api:dev        # nest --watch on http://localhost:3000/api/v1
 ```
 
 Health check: `GET http://localhost:3000/api/v1/health`
+
+`npm run db:revert` rolls back the most recent migration (one per call).
+Reverting `006_waitlist` drops every collected waitlist signup.
+
+CORS allows the origins in `CORS_ORIGINS`; the example file includes
+`http://localhost:3001` (the web dev server).
 
 ### 3. Mobile
 
@@ -69,8 +87,9 @@ flutter run --dart-define=API_BASE_URL=http://10.0.2.2:3000/api/v1
 | PATCH | `/users/me` | ✅ | Display name / locale |
 | DELETE | `/users/me` | ✅ | GDPR erasure request (30-day purge) |
 | GET | `/users/me/export` | ✅ | GDPR data export (JSON) |
-| GET | `/venues` | — | List + filter (`lat`, `lng`, `radiusMeters`, `age`, `venueType`, `openNow`, `priceRange`, `q`) |
-| GET | `/venues/:id` | — | Detail + hours + photos |
+| GET | `/cities` | — | `[{ city, country, slug, venueCount }]`, published venues only |
+| GET | `/venues` | — | List + filter (`lat`, `lng`, `radiusMeters`, `age`, `venueType`, `openNow`, `priceRange`, `q`, `city`=slug, `page`, `limit`) |
+| GET | `/venues/:idOrSlug` | — | Detail + hours + photos, by UUID or slug (e.g. `pati-park-kafe-istanbul`) |
 | POST | `/venues` | ✅ | Submit a venue (lands as `pending`) |
 | PATCH | `/venues/:id` | ✅ | Owner/admin edits (location changes blocked) |
 | GET | `/venues/:id/reviews` | — | Paginated published reviews |
@@ -79,6 +98,7 @@ flutter run --dart-define=API_BASE_URL=http://10.0.2.2:3000/api/v1
 | POST | `/reviews/:id/helpful` | ✅ | Idempotent helpful vote |
 | POST | `/reviews/:id/report` | ✅ | Moderation queue |
 | GET | `/search?q=` | — | Ranked full-text search |
+| POST | `/waitlist` | — | `{ email, city?, locale?, consent: true }` → 201; duplicate email → 409 |
 
 ### Development auth
 
@@ -109,6 +129,13 @@ These are deliberate fixes to gaps in the roadmap document:
 - **Comment length (20–4000)** enforced in both DTO and database constraint.
 - **`search_vector` generated column** keeps FTS in sync without an indexer;
   swap to Meilisearch when the catalogue exceeds one market.
+- **Venue slugs** are generated by a DB trigger (`kidspot_slugify(name || ' ' || city)`,
+  Turkish/German characters transliterated) and are *not* regenerated on rename,
+  so published URLs stay stable. Collisions get an 8-char id suffix.
+- **City slugs are derived, not stored**: `kidspot_slugify(city)` backs both
+  `GET /cities` and the `?city=` filter (expression index).
+- **Waitlist consent** is enforced twice: the DTO accepts only the JSON
+  boolean `true`, and the table has `CHECK (consent = TRUE)`.
 
 ## Verification
 
@@ -128,13 +155,15 @@ flutter analyze
 flutter test
 ```
 
-Status on this machine: all of the above pass. The Flutter platform folders
-(`android/`, `ios/`) were generated with `flutter create` and are committed as
-scaffolding.
+Status on this machine (2026-11-11): the four npm commands above pass
+(`jest` reports no suites — tests are still to be written). The Flutter
+platform folders (`android/`, `ios/`) were generated with `flutter create` and
+are committed as scaffolding.
 
-Migrations can only be exercised against a running PostGIS instance
-(`docker compose up`), which is not available here — the SQL in
-`services/api/src/database/migrations/` has not been executed yet.
+Against PostGIS in docker compose: every migration was applied, reverted
+(`db:revert` ×6) and re-applied; the seed was run twice without duplicates;
+every endpoint in the table above was called with `curl`, including the
+validation and error paths (400/401/403/404/409).
 
 ## Roadmap alignment
 

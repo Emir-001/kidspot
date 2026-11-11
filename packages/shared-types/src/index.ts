@@ -57,6 +57,8 @@ export interface OpeningHours {
 
 export interface VenueSummary {
   id: string;
+  /** URL-safe, unique; usable in place of `id` on `GET /venues/:idOrSlug`. */
+  slug: string;
   name: string;
   venueType: VenueType;
   city: string;
@@ -124,6 +126,8 @@ export interface ApiError {
 
 export interface VenueSearchQuery {
   q?: string;
+  /** City slug from `GET /cities` (city names are slugified too, e.g. "Istanbul"). */
+  city?: string;
   lat?: number;
   lng?: number;
   radiusMeters?: number;
@@ -177,3 +181,28 @@ export interface AuthSyncInput {
 }
 
 export const MIN_REVIEW_COMMENT_LENGTH = 20;
+
+/** `GET /cities` item — only cities with at least one published venue. */
+export interface City {
+  city: string;
+  country: string; // ISO 3166-1 alpha-2
+  slug: string;
+  venueCount: number;
+}
+
+/** `POST /waitlist` body. `consent` must be `true` (KVKK/GDPR explicit consent). */
+export interface WaitlistInput {
+  email: string;
+  city?: string;
+  /** e.g. "tr", "en", "de", "en-GB" */
+  locale?: string;
+  consent: boolean;
+}
+
+/** `POST /waitlist` 201 response. A duplicate email returns 409 `ApiError`. */
+export interface WaitlistEntry {
+  email: string;
+  city: string | null;
+  locale: string | null;
+  createdAt: string;
+}

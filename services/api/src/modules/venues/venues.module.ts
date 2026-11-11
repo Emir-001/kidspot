@@ -1,11 +1,12 @@
 import { Module } from '@nestjs/common';
 import { UsersModule } from '../users/users.module';
+import { CitiesController } from './cities.controller';
 import { VenuesController } from './venues.controller';
 import { VenuesService } from './venues.service';
 
 @Module({
   imports: [UsersModule],
-  controllers: [VenuesController],
+  controllers: [VenuesController, CitiesController],
   providers: [VenuesService],
   exports: [VenuesService],
 })
