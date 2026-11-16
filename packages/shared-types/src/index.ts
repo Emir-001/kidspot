@@ -248,12 +248,16 @@ export interface MyReview extends Review {
 
 export const MAX_REVIEW_PHOTOS = 4;
 
-/** Minimum age for a KidSpot account (year-based: currentYear - birthYear). */
+/**
+ * Minimum age for a KidSpot account. Only the birth year is collected, so the
+ * API uses the worst case: `currentYear - birthYear - 1 >= MIN_USER_AGE`
+ * (in 2026: born 2007 or earlier).
+ */
 export const MIN_USER_AGE = 18;
 
 /**
  * `POST /auth/sync` body (onboarding). Email comes from the verified JWT.
- * Under 18 → 403 `age_restricted`. 200 → `User` with `onboarded: true`.
+ * Not certainly 18+ (see `MIN_USER_AGE`) → 403 `age_restricted`. 200 → `User` with `onboarded: true`.
  */
 export interface SyncProfileInput {
   birthYear: number;

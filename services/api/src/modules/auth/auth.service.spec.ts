@@ -39,22 +39,26 @@ async function rejection(promise: Promise<unknown>): Promise<HttpException> {
 }
 
 describe('AuthService.sync age gate', () => {
-  it('17 yaş: 403 age_restricted, profil silinir, auth kullanıcısı silinir, upsert yok', async () => {
-    const { service, db, admin } = setup();
+  it.each([17, 18])(
+    'yıl farkı %i: 403 age_restricted (kesin 18+ değil), profil ve auth kullanıcısı silinir, upsert yok',
+    async (yearsAgo) => {
+      const { service, db, admin } = setup();
 
-    const error = await rejection(service.sync(authUser, dto(currentYear - 17)));
+      const error = await rejection(service.sync(authUser, dto(currentYear - yearsAgo)));
 
-    expect(error.getStatus()).toBe(403);
-    expect(error.getResponse()).toMatchObject({ code: 'age_restricted' });
-    expect(db.query).toHaveBeenCalledWith('DELETE FROM users WHERE id = $1', [authUser.id]);
-    expect(admin.deleteAuthUser).toHaveBeenCalledWith(authUser.id);
-    expect(db.transaction).not.toHaveBeenCalled();
-  });
+      expect(error.getStatus()).toBe(403);
+      expect(error.getResponse()).toMatchObject({ code: 'age_restricted' });
+      expect((error.getResponse() as { message: string }).message).toContain('sign up again');
+      expect(db.query).toHaveBeenCalledWith('DELETE FROM users WHERE id = $1', [authUser.id]);
+      expect(admin.deleteAuthUser).toHaveBeenCalledWith(authUser.id);
+      expect(db.transaction).not.toHaveBeenCalled();
+    },
+  );
 
-  it('18 yaş: profil upsert edilir, terms + privacy onayları ip/ua/policy ile kaydedilir', async () => {
+  it('yıl farkı 19 (kesin 18+): profil upsert edilir, terms + privacy onayları ip/ua/policy ile kaydedilir', async () => {
     const { service, admin, clientQuery } = setup();
 
-    const result = await service.sync(authUser, dto(currentYear - 18), {
+    const result = await service.sync(authUser, dto(currentYear - 19), {
       ip: '::ffff:127.0.0.1',
       userAgent: 'jest',
     });

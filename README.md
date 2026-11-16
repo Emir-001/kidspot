@@ -185,8 +185,11 @@ npx supabase stop           # keeps data; `stop --no-backup` wipes it
   `SUPABASE_JWT_SECRET` (rejected when unset).
 - **Flow:** sign up → confirm mail → sign in → `POST /auth/sync`
   `{ birthYear, acceptTerms: true, acceptPrivacy: true, policyVersion, displayName?, locale?, marketingOptIn? }`.
-  18+ only (year-based: `currentYear - birthYear >= 18`). Under 18 → 403
-  `age_restricted`; the profile row (if any) and the Supabase auth user are
+  18+ only. Only the birth year is known, so the gate uses the worst case
+  (birthday not yet reached this UTC year): `currentYear - birthYear - 1 >= 18`.
+  In 2026, 2007 and earlier pass and 2008 is rejected until 1 Jan 2027.
+  Otherwise → 403 `age_restricted` (the message invites the user to sign up
+  again later); the profile row (if any) and the Supabase auth user are
   deleted. Until sync, `GET /users/me` → 404 `profile_incomplete` and write
   endpoints → 403 `profile_incomplete`. Only the birth year is stored.
 - **End-to-end check** (API running, stack up, seeded DB):

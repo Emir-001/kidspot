@@ -28,6 +28,7 @@ export class AuthService {
   /**
    * Onboarding after a Supabase sign-up/sign-in: 18+ age gate, profile upsert
    * and an append-only consent audit trail (terms, privacy, optional marketing).
+   * Age is the worst case for the birth year (see age-gate.ts).
    * Under-18: no profile is kept (an existing one is deleted together with its
    * data) and the Supabase auth user is deleted too, best effort.
    */
@@ -44,7 +45,10 @@ export class AuthService {
       await this.db.query('DELETE FROM users WHERE id = $1', [authUser.id]);
       await this.supabaseAdmin.deleteAuthUser(authUser.id);
       throw new ForbiddenException({
-        message: `KidSpot accounts are for adults (${MIN_USER_AGE}+) only.`,
+        message:
+          `KidSpot accounts are for adults (${MIN_USER_AGE}+) only. As we only ask for your ` +
+          'birth year, we have to assume your birthday has not come yet this year. ' +
+          'You are welcome to sign up again once you are sure to be 18.',
         error: 'Forbidden',
         code: 'age_restricted',
       });
