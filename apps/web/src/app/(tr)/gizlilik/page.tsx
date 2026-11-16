@@ -14,6 +14,7 @@ const SECTIONS = [
   { id: 'ozet', title: 'Kısaca' },
   { id: 'veri-sorumlusu', title: 'Veri sorumlusu' },
   { id: 'islenen-veriler', title: 'İşlediğimiz veriler' },
+  { id: 'uyelik', title: 'Üyelik ve hesap verileri' },
   { id: 'erken-erisim', title: 'Erken erişim listesi' },
   { id: 'amac-hukuki-sebep', title: 'Amaçlar ve hukuki sebepler' },
   { id: 'cocuklar', title: 'Çocukların gizliliği' },
@@ -27,13 +28,20 @@ const SECTIONS = [
 
 export default function PrivacyPage() {
   return (
-    <LegalPage title="Gizlilik Politikası" path="/gizlilik" updated="11 Kasım 2026" sections={SECTIONS}>
+    <LegalPage title="Gizlilik Politikası" path="/gizlilik" updated="17 Kasım 2026" sections={SECTIONS}>
       <h2 id="ozet">Kısaca</h2>
       <ul>
         <li>Mekanlara göz atmak için hesap açmanız ya da kişisel bilgi vermeniz gerekmez.</li>
         <li>Erken erişim listesi için yalnızca e-posta adresinizi ve isterseniz şehrinizi alırız.</li>
+        <li>
+          Üye olursanız e-posta adresinizi, görünen adınızı, doğum yılınızı, yorum ve fotoğraflarınızı ve verdiğiniz
+          onayların kaydını işleriz.
+        </li>
         <li>Verilerinizi satmayız; reklam amacıyla üçüncü kişilerle paylaşmayız.</li>
-        <li>KidSpot yetişkinler içindir. 13 yaşından küçük çocuklardan bilerek kişisel veri toplamayız.</li>
+        <li>
+          KidSpot üyeliği 18 yaş ve üzeri içindir. 18 yaşından küçüklerin üyeliğini kabul etmeyiz ve verilerini
+          saklamayız.
+        </li>
         <li>İstediğiniz zaman verilerinize erişebilir, düzeltilmesini veya silinmesini isteyebilirsiniz.</li>
       </ul>
 
@@ -51,10 +59,53 @@ export default function PrivacyPage() {
         teknik kayıtlar sunucu günlüklerinde kısa süreliğine tutulur. Konumunuz yalnızca siz “yakınımdaki mekanlar” gibi
         bir özelliği kullanıp tarayıcınızdan izin verirseniz, o arama için anlık olarak kullanılır ve saklanmaz.
       </p>
-      <h3>Hesap açtığınızda (mobil uygulama)</h3>
+      <h3>Hesap açtığınızda</h3>
       <p>
-        E-posta adresi, görünen ad, tercih ettiğiniz dil, yaş doğrulama sonucu ve oluşturduğunuz içerikler (yorumlar,
-        puanlar, fotoğraflar) işlenir. Doğum yılınızı yalnızca yaş sınırını doğrulamak için kullanırız.
+        Üyelik verilerinin ayrıntıları aşağıdaki <a href="#uyelik">Üyelik ve hesap verileri</a> bölümündedir.
+      </p>
+
+      <h2 id="uyelik">Üyelik ve hesap verileri</h2>
+      <p>Web sitesinde veya mobil uygulamada hesap açtığınızda şu verileri işleriz:</p>
+      <ul>
+        <li>
+          <strong>E-posta adresi ve şifre:</strong> hesabınızı oluşturmak, giriş yapmanızı sağlamak ve hesapla ilgili
+          zorunlu bildirimleri (onay bağlantısı, giriş bağlantısı) göndermek için. Şifreniz kimlik doğrulama
+          sağlayıcımızda yalnızca geri döndürülemez biçimde (hash) saklanır; biz göremeyiz.
+        </li>
+        <li>
+          <strong>Görünen ad (isteğe bağlı):</strong> yorumlarınızın yanında herkese açık olarak gösterilir. Boş
+          bırakırsanız yorumlarınızda “Bir ebeveyn” yazar.
+        </li>
+        <li>
+          <strong>Doğum yılı:</strong> yalnızca 18 yaş sınırını doğrulamak için. Tam doğum tarihinizi istemeyiz;
+          doğum yılınız profilinizde veya yorumlarınızda görünmez.
+        </li>
+        <li>
+          <strong>Yorumlar, puanlar ve fotoğraflar:</strong> paylaştığınız içerikler, ziyaret tarihi (isteğe bağlı)
+          ve “faydalı” işaretleriniz mekan sayfalarında herkese açık olarak yayımlanır. Bildirdiğiniz yorumlar ve
+          bildirim sebebi yalnızca moderasyon için kullanılır.
+        </li>
+        <li>
+          <strong>Onay kayıtları:</strong> Kullanım Koşulları’nı ve bu politikayı kabul ettiğiniz, isteğe bağlı
+          pazarlama e-postalarına izin verip vermediğiniz; onayın tarihi, kabul ettiğiniz metnin sürümü ile
+          onay anındaki IP adresi ve tarayıcı bilgisi. Bu kayıtlar onayı ispat edebilmek için tutulur.
+        </li>
+        <li>
+          <strong>Oturum çerezleri:</strong> giriş yaptığınızda oturumunuzu sürdürmek için zorunlu kimlik doğrulama
+          çerezleri kullanılır.
+        </li>
+      </ul>
+      <h3>18 yaş sınırı</h3>
+      <p>
+        KidSpot üyeliği yalnızca 18 yaş ve üzeri kişiler içindir. Kayıt sırasında seçtiğiniz doğum yılı 18 yaşından
+        küçük olduğunuzu gösteriyorsa hesap oluşturulmaz ve girdiğiniz bilgiler saklanmaz. E-postasını onayladıktan
+        sonra yaş sınırına takılan bir hesap ise profil verileriyle birlikte derhal silinir.
+      </p>
+      <h3>Hesabınız üzerindeki kontrolünüz</h3>
+      <p>
+        Hesabım sayfasından verilerinizin bir kopyasını (JSON) indirebilir, yorumlarınızı silebilir ve hesabınızı
+        kalıcı olarak silebilirsiniz. Pazarlama iznini dilediğiniz an geri alabilirsiniz; hesabınız bundan
+        etkilenmez.
       </p>
 
       <h2 id="erken-erisim">Erken erişim listesi</h2>
@@ -87,10 +138,9 @@ export default function PrivacyPage() {
 
       <h2 id="cocuklar">Çocukların gizliliği</h2>
       <p>
-        KidSpot ebeveynlere yöneliktir ve çocukları hedef almaz. 13 yaşından küçük kişilerin hesap açmasına izin
-        vermeyiz ve ABD’deki Children’s Online Privacy Protection Act (COPPA) dahil ilgili mevzuat uyarınca onlardan
-        bilerek kişisel veri toplamayız. AB’de ülkesine göre 13–16 yaş altındaki kullanıcılar için ebeveyn onayı aranır
-        (GDPR m. 8). Türkiye’de 18 yaşından küçüklerin verileri bakımından veli onayı esas alınır.
+        KidSpot ebeveynlere yöneliktir ve çocukları hedef almaz. 18 yaşından küçük kişilerin hesap açmasına izin
+        vermeyiz; bu nedenle veli onayıyla çocuk hesabı da sunmayız. ABD’deki Children’s Online Privacy Protection
+        Act (COPPA) ve GDPR m. 8 dahil ilgili mevzuat uyarınca çocuklardan bilerek kişisel veri toplamayız.
       </p>
       <p>
         Kullanıcıların yüklediği fotoğraflarda çocukların yüzlerinin tanınabilir şekilde yer almaması gerekir; bu tür
@@ -112,7 +162,14 @@ export default function PrivacyPage() {
       <h2 id="saklama">Saklama süreleri</h2>
       <ul>
         <li>Erken erişim listesi: rızanızı geri alana veya lansmandan sonra en geç 12 ay doluncaya kadar.</li>
-        <li>Hesap verileri: hesabınız açık kaldığı sürece; silme talebinden sonra en geç 30 gün içinde silinir.</li>
+        <li>
+          Hesap verileri, yorumlar ve fotoğraflar: hesabınız açık kaldığı sürece. Hesabınızı sildiğinizde girişiniz
+          hemen kapatılır, kalan veriler en geç 30 gün içinde silinir.
+        </li>
+        <li>
+          Onay kayıtları: hesabınız açık kaldığı sürece ve sonrasında, olası uyuşmazlıklarda ispat için ilgili
+          zamanaşımı süresince [süre eklenecek].
+        </li>
         <li>Sunucu ve güvenlik kayıtları: ilgili mevzuatta öngörülen süre boyunca [süre eklenecek].</li>
       </ul>
       <p>Süre dolduğunda veriler silinir, yok edilir veya anonim hale getirilir.</p>
@@ -140,7 +197,9 @@ export default function PrivacyPage() {
       <ul>
         <li>
           <strong>Zorunlu çerezler:</strong> Sitenin çalışması ve tercihlerinizin hatırlanması için gereklidir (ör.
-          çerez tercihinizi saklayan <code>ks_consent</code>, 6 ay). Bunlar için rıza gerekmez.
+          çerez tercihinizi saklayan <code>ks_consent</code>, 6 ay; giriş yaptığınızda oturumunuzu sürdüren{' '}
+          <code>sb-…-auth-token</code>, çıkış yapana kadar). Bunlar için rıza gerekmez. Kayıt sırasında onay
+          bağlantısını beklerken seçimleriniz yalnızca tarayıcınızın yerel deposunda en fazla 7 gün tutulur.
         </li>
         <li>
           <strong>Analiz çerezleri (isteğe bağlı):</strong> Siteyi nasıl kullandığınızı anonim olarak ölçmemize yarar.

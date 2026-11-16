@@ -189,6 +189,15 @@
     background-color: var(--surface-muted);
   }
 
+  .btn-danger {
+    background-color: var(--danger);
+    color: var(--surface);
+  }
+
+  .btn-danger:hover:not(:disabled) {
+    background-color: color-mix(in srgb, var(--danger) 85%, var(--ink));
+  }
+
   .btn-ghost {
     background-color: transparent;
     color: var(--primary);
@@ -428,4 +437,93 @@
   font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 2px;
+}
+
+/* Modal dialog (native <dialog>). Centered, so it scales from the centre. */
+.ks-dialog {
+  width: min(32rem, calc(100vw - 2rem));
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background-color: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 24px 48px rgb(var(--shadow-color) / 0.25);
+}
+
+.ks-dialog::backdrop {
+  background: rgb(var(--shadow-color) / 0.45);
+}
+
+.ks-dialog[open] {
+  animation: ks-dialog-in 200ms var(--ease-out-strong);
+}
+
+.ks-dialog[open]::backdrop {
+  animation: ks-fade-in 200ms ease-out;
+}
+
+@keyframes ks-dialog-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+@keyframes ks-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ks-dialog[open] {
+    animation: ks-fade-in 150ms ease-out;
+  }
+}
+
+/* Star rating input: native radios (arrow keys work), 44px targets. */
+.ks-star {
+  display: inline-grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 0.625rem;
+  color: var(--star);
+  cursor: pointer;
+  transition: transform 160ms var(--ease-out-strong);
+}
+
+.ks-star:has(input:focus-visible) {
+  outline: 3px solid var(--focus);
+  outline-offset: 0;
+}
+
+.ks-star:active {
+  transform: scale(0.92);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ks-star:active {
+    transform: none;
+  }
+}
+
+/* Header account menu: scales in from its trigger (top-right). */
+.ks-popover:not([hidden]) {
+  transform-origin: top right;
+  animation: ks-popover-in 150ms var(--ease-out-strong);
+}
+
+@keyframes ks-popover-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(-4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ks-popover:not([hidden]) {
+    animation: ks-fade-in 150ms ease-out;
+  }
 }

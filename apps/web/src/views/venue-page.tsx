@@ -12,7 +12,6 @@ import {
   Globe,
   Languages,
   MapPin,
-  MessageSquareText,
   Navigation,
   Phone,
   Toilet,
@@ -22,18 +21,18 @@ import {
 import { Breadcrumbs } from '@/components/breadcrumbs';
 import { JsonLd } from '@/components/json-ld';
 import { OpenNowBadge } from '@/components/open-now-badge';
-import { RatingSummary, Stars } from '@/components/rating';
+import { RatingSummary } from '@/components/rating';
 import { SampleDataNotice } from '@/components/sample-data-notice';
+import { VenueReviews } from '@/components/reviews/venue-reviews';
 import { VenueCard } from '@/components/venue-card';
 import { VenueMiniMap } from '@/components/venue-mini-map';
 import { VenuePhotoPlaceholder, VenueTypeIcon } from '@/components/venue-type-icon';
-import { WriteReviewButton } from '@/components/write-review-button';
 import { getDictionary, type Dictionary, type Locale } from '@/i18n';
 import { routes } from '@/i18n/routes';
 import { REVALIDATE_SECONDS } from '@/lib/config';
 import { getVenue, getVenueList, getVenueReviews } from '@/lib/data';
 import { FALLBACK_VENUES } from '@/lib/fallback-data';
-import { formatDate, formatPlace, formatRating } from '@/lib/format';
+import { formatPlace, formatRating } from '@/lib/format';
 import { hoursByDay } from '@/lib/opening-hours';
 import { hasAnyCategoryRating, resolveCategoryRatings } from '@/lib/ratings';
 import { pageMetadata, venueJsonLd } from '@/lib/seo';
@@ -275,57 +274,14 @@ export async function VenuePage({ locale, slug }: { locale: Locale; slug: string
           </section>
 
           <section aria-labelledby="reviews-title">
-            <WriteReviewButton locale={locale}>
+            <VenueReviews locale={locale} venueId={venue.id} source={source} initial={reviews} contentLang={contentLang}>
               <h2 id="reviews-title" className="text-xl font-semibold">
                 {t.venue.reviews}
                 {reviews && reviews.total > 0 && (
                   <span className="ml-2 text-base font-normal text-ink-muted">({reviews.total})</span>
                 )}
               </h2>
-            </WriteReviewButton>
-            {reviews === null ? (
-              <p
-                role="alert"
-                className="mt-4 rounded-xl border border-danger/40 bg-danger-soft p-4 text-sm text-danger"
-              >
-                {t.venue.reviewsError}
-              </p>
-            ) : reviews.items.length === 0 ? (
-              <div className="card mt-4 flex items-start gap-3 p-5">
-                <MessageSquareText className="mt-0.5 h-5 w-5 shrink-0 text-ink-muted" aria-hidden="true" />
-                <p className="text-sm text-ink-muted">{t.venue.reviewsEmpty}</p>
-              </div>
-            ) : (
-              <ul className="mt-4 space-y-4">
-                {reviews.items.map((review) => (
-                  <li key={review.id}>
-                    <article className="card p-5" aria-label={review.authorName ?? t.venue.anonymousParent}>
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <p className="font-semibold">{review.authorName ?? t.venue.anonymousParent}</p>
-                        <time dateTime={review.createdAt} className="text-sm text-ink-muted">
-                          {formatDate(review.createdAt, locale)}
-                        </time>
-                      </div>
-                      <div className="mt-1 flex items-center gap-2">
-                        <Stars value={review.overallRating} />
-                        <span className="sr-only">
-                          {t.venue.ratingOutOf(formatRating(review.overallRating, locale))}
-                        </span>
-                      </div>
-                      {review.comment && (
-                        <p className="mt-3" lang={contentLang}>
-                          {review.comment}
-                        </p>
-                      )}
-                      <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-ink-muted">
-                        {review.visitDate && <span>{t.venue.visitDate(formatDate(review.visitDate, locale))}</span>}
-                        {review.helpfulCount > 0 && <span>{t.venue.helpful(review.helpfulCount)}</span>}
-                      </p>
-                    </article>
-                  </li>
-                ))}
-              </ul>
-            )}
+            </VenueReviews>
           </section>
         </div>
 

@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { defaultLocale, getDictionary, type Locale } from '@/i18n';
 import { routes } from '@/i18n/routes';
+import { AuthMenu } from './auth/auth-menu';
 import { LanguageSwitcher } from './language-switcher';
 import { Logo } from './logo';
 
@@ -28,6 +29,9 @@ export function SiteHeader({ locale = defaultLocale }: { locale?: Locale }) {
             </li>
             <li>
               <LanguageSwitcher locale={locale} />
+            </li>
+            <li>
+              <AuthMenu locale={locale} />
             </li>
             <li>
               <Link href={r.earlyAccessSection} className="btn btn-primary whitespace-nowrap px-3 sm:px-4">

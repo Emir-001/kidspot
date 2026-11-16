@@ -14,6 +14,19 @@ Ortam değişkenleri (`.env.example`):
 
 - `NEXT_PUBLIC_API_URL` — varsayılan `http://localhost:3000/api/v1`. Derleme anında gömülür.
 - `NEXT_PUBLIC_SITE_URL` — canonical/sitemap/OG için kök adres, varsayılan `http://localhost:3001`.
+- `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` — Supabase Auth. Yerelde repo kökünde
+  `npx supabase status -o env` (`API_URL`, `ANON_KEY`) değerlerini `apps/web/.env.local`'a yazın. Boşsa site çalışmaya
+  devam eder; giriş/kayıt/yorum "yakında" durumunu gösterir.
+
+Üyelik (Supabase Auth, yalnızca 18+): `/giris` ⇄ `/en/sign-in`, `/kayit` ⇄ `/en/sign-up`, `/hesap` ⇄ `/en/account`,
+e-posta onayı ve magic link dönüşü `/auth/callback` ⇄ `/en/auth/callback` (`?next=` yalnızca site içi göreli yol kabul
+eder, `src/lib/auth/next-path.ts`). Kayıt akışı: `signUp` → onay e-postası → callback → `POST /auth/sync` (kayıt
+formundaki doğum yılı/onaylar onaya kadar yalnızca bu tarayıcının localStorage'ında, en fazla 7 gün). Onay linki başka
+cihazda açılırsa ya da profil yoksa (`profile_incomplete`) kısa onboarding formu gösterilir. 18 altı kayıt istemcide
+hiçbir şey gönderilmeden reddedilir; onboarding'de API 403 `age_restricted` ile hesabı siler. `src/proxy.ts` yalnızca
+hesap sayfalarında oturumu yeniler ve oturumsuz ziyaretçiyi girişe yönlendirir. API çağrıları `src/lib/account-api.ts`
+(Bearer = Supabase access token). Yerel Supabase'in `auth.additional_redirect_urls` ayarı `http://localhost:3001/**`
+içermelidir; onay e-postaları Mailpit'te (http://127.0.0.1:54324).
 
 API erişilemezse (ağ hatası, 5xx, okunamayan yanıt) sayfalar `src/lib/fallback-data.ts` içindeki
 20 kurgusal mekanla çalışır. Bu durumda sayfada "örnek veri" uyarısı gösterilir, sayfalar `noindex`

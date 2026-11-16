@@ -174,7 +174,8 @@ export function normalizeReview(raw: unknown): Review {
     photos: Array.isArray(raw.photos) ? raw.photos.filter((p): p is string => typeof p === 'string') : [],
     visitDate: str(raw.visitDate),
     helpfulCount: num(raw.helpfulCount) ?? 0,
-    status: 'published',
+    // Public lists only contain published reviews; the author's own may be pending/rejected.
+    status: raw.status === 'pending' || raw.status === 'rejected' ? raw.status : 'published',
     createdAt: str(raw.createdAt) ?? new Date(0).toISOString(),
   };
 }

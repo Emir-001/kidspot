@@ -16,6 +16,8 @@ interface LocaleRouteConfig {
   venueSegment: string;
   /** In-page anchors on the home page. */
   anchors: { cities: string; earlyAccess: string };
+  /** Account pages (not indexed). */
+  pages: { signIn: string; signUp: string; account: string };
 }
 
 const CONFIG: Record<Locale, LocaleRouteConfig> = {
@@ -24,12 +26,14 @@ const CONFIG: Record<Locale, LocaleRouteConfig> = {
     exploreSegment: 'kesfet',
     venueSegment: 'mekan',
     anchors: { cities: 'sehirler', earlyAccess: 'erken-erisim' },
+    pages: { signIn: 'giris', signUp: 'kayit', account: 'hesap' },
   },
   en: {
     prefix: '/en',
     exploreSegment: 'explore',
     venueSegment: 'venue',
     anchors: { cities: 'cities', earlyAccess: 'early-access' },
+    pages: { signIn: 'sign-in', signUp: 'sign-up', account: 'account' },
   },
 };
 
@@ -47,10 +51,15 @@ export interface LocaleRoutes {
   anchors: LocaleRouteConfig['anchors'];
   citiesSection: string;
   earlyAccessSection: string;
+  signIn: string;
+  signUp: string;
+  account: string;
+  /** Supabase email-confirmation / magic-link return URL. */
+  authCallback: string;
 }
 
 function build(locale: Locale): LocaleRoutes {
-  const { prefix, exploreSegment, venueSegment, anchors } = CONFIG[locale];
+  const { prefix, exploreSegment, venueSegment, anchors, pages } = CONFIG[locale];
   const home = prefix || '/';
   const homeAnchor = (id: string) => `${home}#${id}`;
   return {
@@ -64,6 +73,10 @@ function build(locale: Locale): LocaleRoutes {
     anchors,
     citiesSection: homeAnchor(anchors.cities),
     earlyAccessSection: homeAnchor(anchors.earlyAccess),
+    signIn: `${prefix}/${pages.signIn}`,
+    signUp: `${prefix}/${pages.signUp}`,
+    account: `${prefix}/${pages.account}`,
+    authCallback: `${prefix}/auth/callback`,
   };
 }
 
@@ -93,6 +106,11 @@ export function switchLocalePath(pathname: string, target: Locale): string {
   const segments = rest.split('/').filter(Boolean).map(decodeURIComponent);
   if (segments.length === 0) return to.home;
   if (segments.length === 1 && segments[0] === from.exploreSegment) return to.explore;
+  const page = (Object.keys(from.pages) as (keyof LocaleRouteConfig['pages'])[]).find(
+    (key) => segments.length === 1 && segments[0] === from.pages[key],
+  );
+  if (page) return to[page];
+  if (segments.length === 2 && segments[0] === 'auth' && segments[1] === 'callback') return to.authCallback;
   if (segments.length === 2 && segments[0] === from.venueSegment) return to.venue(encodeURIComponent(segments[1]));
   if (segments.length === 1) return to.city(encodeURIComponent(segments[0]));
   if (segments.length === 2) {
