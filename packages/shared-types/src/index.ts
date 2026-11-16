@@ -24,6 +24,10 @@ export type VenueType =
 
 export type PriceRange = 'free' | 'low' | 'medium' | 'high';
 
+/**
+ * Statuses the API returns. The database also has `removed` (author deleted
+ * their account); such reviews are never returned by any endpoint.
+ */
 export type ReviewStatus = 'pending' | 'published' | 'rejected';
 
 export type ModerationStatus = 'pending' | 'approved' | 'rejected';
@@ -297,10 +301,15 @@ export interface UploadTicket {
   expiresInSeconds: number;
 }
 
-/** `DELETE /users/me` response. `scheduledFor` is null when there was no profile. */
+/**
+ * `DELETE /users/me` response. `scheduledFor` is null when there was no profile.
+ * The user's reviews become `removed` immediately (gone from public lists and
+ * venue ratings); `photosDeleted` covers their review-photos objects.
+ */
 export interface DeleteAccountResult {
   scheduledFor: string | null;
   authUserDeleted: boolean;
+  photosDeleted: boolean;
 }
 
 /**

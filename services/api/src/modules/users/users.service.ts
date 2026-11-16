@@ -2,6 +2,7 @@ import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/commo
 import type { AuthenticatedUser } from '../../common/types/authenticated-user';
 import { DatabaseService } from '../../database/database.service';
 import { SupabaseAdminService } from '../auth/supabase-admin.service';
+import { REVIEW_PHOTO_BUCKET } from '../uploads/review-photo-url';
 import type { UpdateProfileDto } from './dto/update-profile.dto';
 
 export interface UserRow {
@@ -110,32 +111,46 @@ export class UsersService {
    * - Product profile: soft-deleted now, its email replaced by a placeholder
    *   (frees the address for a new sign-up) and purged by a scheduled job
    *   after 30 days via `deletion_requests`.
+   * - Reviews: set to `removed` in the same transaction, so they leave public
+   *   lists, category ratings and (via reviews_rating_trigger) the venue
+   *   averages/counts that /venues and /search show, right away.
+   * - Review photos: every object under `<userId>/` in review-photos is
+   *   deleted with the service role.
    * - Supabase auth identity: deleted immediately with the service role, so
-   *   the user can no longer sign in or refresh a session. If that call fails
-   *   the request is still queued; the purge job must delete the auth user
-   *   (`auth.admin.deleteUser(user_id)`, idempotent) when it processes the row.
-   * A user who never finished onboarding has no profile: only the auth
-   * identity is deleted and `scheduledFor` is null.
+   *   the user can no longer sign in or refresh a session.
+   * Photo and auth deletion are best effort (`photosDeleted` /
+   * `authUserDeleted` = false on failure); the request is still queued and the
+   * purge job must repeat both (idempotent) when it processes the row.
+   * A user who never finished onboarding has no profile: only storage and the
+   * auth identity are cleaned up and `scheduledFor` is null.
    */
   async requestDeletion(
     user: AuthenticatedUser,
-  ): Promise<{ scheduledFor: Date | null; authUserDeleted: boolean }> {
-    const { rows } = await this.db.query<{ scheduled_for: Date }>(
-      `WITH soft AS (
-         UPDATE users
-         SET deleted_at = now(),
-             email = id::text || '@deleted.invalid'
-         WHERE id = $1 AND deleted_at IS NULL
-         RETURNING id
-       )
-       INSERT INTO deletion_requests (user_id)
-       SELECT id FROM soft
-       RETURNING scheduled_for`,
-      [user.id],
-    );
+  ): Promise<{ scheduledFor: Date | null; authUserDeleted: boolean; photosDeleted: boolean }> {
+    const rows = await this.db.transaction(async (client) => {
+      const queued = await client.query<{ scheduled_for: Date }>(
+        `WITH soft AS (
+           UPDATE users
+           SET deleted_at = now(),
+               email = id::text || '@deleted.invalid'
+           WHERE id = $1 AND deleted_at IS NULL
+           RETURNING id
+         )
+         INSERT INTO deletion_requests (user_id)
+         SELECT id FROM soft
+         RETURNING scheduled_for`,
+        [user.id],
+      );
+      await client.query(
+        "UPDATE reviews SET status = 'removed' WHERE user_id = $1 AND status <> 'removed'",
+        [user.id],
+      );
+      return queued.rows;
+    });
 
+    const photosDeleted = await this.supabaseAdmin.deleteUserFolder(REVIEW_PHOTO_BUCKET, user.id);
     const authUserDeleted = await this.supabaseAdmin.deleteAuthUser(user.id);
-    return { scheduledFor: rows[0]?.scheduled_for ?? null, authUserDeleted };
+    return { scheduledFor: rows[0]?.scheduled_for ?? null, authUserDeleted, photosDeleted };
   }
 
   /** GDPR Art. 20 data export — JSON of everything tied to the account. */

@@ -94,6 +94,20 @@ async function api(method, path, token, body) {
   return { status: res.status, body: json };
 }
 
+/** Public aggregates of a venue as /venues/:id and /search expose them. */
+async function venueStats(venue) {
+  const detail = await api('GET', `/venues/${venue.id}`);
+  const search = await api('GET', `/search?q=${encodeURIComponent(venue.name)}&limit=50`);
+  const hit = (search.body.items ?? []).find((item) => item.id === venue.id);
+  return {
+    reviewCount: detail.body.reviewCount,
+    averageRating: detail.body.averageRating,
+    categoryRatings: detail.body.categoryRatings,
+    searchReviewCount: hit?.reviewCount ?? null,
+    searchAverageRating: hit?.averageRating ?? null,
+  };
+}
+
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Polls Mailpit for the signup mail and returns the confirmation link. */
@@ -180,6 +194,8 @@ async function main() {
     const venues = await api('GET', '/venues?limit=2', undefined);
     const [venueA, venueB] = venues.body.items ?? [];
     if (!venueA || !venueB) throw new Error('Need at least two published venues (npm run db:seed)');
+    const baselineA = await venueStats(venueA);
+    const baselineB = await venueStats(venueB);
 
     const preReview = await api('POST', `/venues/${venueA.id}/reviews`, adult.token, {
       overallRating: 5,
@@ -270,9 +286,43 @@ async function main() {
     });
     check('PATCH /reviews/:id clean edit → published', patched.status === 200 && patched.body.status === 'published' && patched.body.overallRating === 5, `${patched.status} status=${patched.body.status}`);
 
+    const beforeDeleteA = await venueStats(venueA);
+    const beforeDeleteB = await venueStats(venueB);
+    check(
+      'both published reviews counted in venue detail + /search',
+      beforeDeleteA.reviewCount === baselineA.reviewCount + 1 &&
+        beforeDeleteB.reviewCount === baselineB.reviewCount + 1 &&
+        beforeDeleteA.searchReviewCount === beforeDeleteA.reviewCount,
+      `A ${baselineA.reviewCount}→${beforeDeleteA.reviewCount}, B ${baselineB.reviewCount}→${beforeDeleteB.reviewCount}`,
+    );
+
     // ── Account deletion ────────────────────────────────────────────
     const del = await api('DELETE', '/users/me', adult.token);
-    check('DELETE /users/me → scheduled + auth user deleted', del.status === 200 && !!del.body.scheduledFor && del.body.authUserDeleted === true, JSON.stringify(del.body));
+    check('DELETE /users/me → scheduled + photos + auth user deleted', del.status === 200 && !!del.body.scheduledFor && del.body.authUserDeleted === true && del.body.photosDeleted === true, JSON.stringify(del.body));
+
+    const afterA = await api('GET', `/venues/${venueA.id}/reviews?limit=50`);
+    const afterB = await api('GET', `/venues/${venueB.id}/reviews?limit=50`);
+    check(
+      'deleted user\'s reviews and name are gone from public lists',
+      !afterA.body.items.some((r) => r.userId === adult.userId || r.authorName === 'E2E Ebeveyn') &&
+        !afterB.body.items.some((r) => r.userId === adult.userId || r.authorName === 'E2E Ebeveyn'),
+      `A total=${afterA.body.total}, B total=${afterB.body.total}`,
+    );
+    const afterDeleteA = await venueStats(venueA);
+    const afterDeleteB = await venueStats(venueB);
+    check(
+      'venue aggregates (detail, categoryRatings, /search) back to the pre-review values',
+      JSON.stringify(afterDeleteA) === JSON.stringify(baselineA) &&
+        JSON.stringify(afterDeleteB) === JSON.stringify(baselineB),
+      `A ${JSON.stringify(afterDeleteA)} | B ${JSON.stringify(afterDeleteB)}`,
+    );
+    const photoAfter = await fetch(ticket.body.publicUrl);
+    const left = await admin.storage.from('review-photos').list(adult.userId);
+    check(
+      'review photo deleted from storage',
+      !photoAfter.ok && !left.error && left.data.length === 0,
+      `public URL → ${photoAfter.status}, objects under ${adult.userId}/: ${left.data?.length}`,
+    );
     const adultAuth = await admin.auth.admin.getUserById(adult.userId);
     check('Supabase auth user is gone', !!adultAuth.error || !adultAuth.data.user, adultAuth.error?.message);
     const afterMe = await api('GET', '/users/me', adult.token);

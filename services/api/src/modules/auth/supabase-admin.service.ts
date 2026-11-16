@@ -33,6 +33,45 @@ export class SupabaseAdminService {
   }
 
   /**
+   * Best-effort removal of every object under `<userId>/` in `bucket`
+   * (layout `<userId>/<venueId>/<file>`, see review-photo-url.ts), including
+   * uploads never attached to a review. Never throws; returns false on any
+   * failure so the deletion_requests purge job can retry.
+   */
+  async deleteUserFolder(bucket: string, userId: string): Promise<boolean> {
+    try {
+      const storage = this.getClient().storage.from(bucket);
+      const paths: string[] = [];
+      const pending = [userId];
+      while (pending.length > 0) {
+        const prefix = pending.pop() as string;
+        for (let offset = 0; ; offset += 1000) {
+          const { data, error } = await storage.list(prefix, { limit: 1000, offset });
+          if (error) throw error;
+          for (const item of data) {
+            // Folders come back without an id.
+            if (item.id) paths.push(`${prefix}/${item.name}`);
+            else pending.push(`${prefix}/${item.name}`);
+          }
+          if (data.length < 1000) break;
+        }
+      }
+      for (let i = 0; i < paths.length; i += 1000) {
+        const { error } = await storage.remove(paths.slice(i, i + 1000));
+        if (error) throw error;
+      }
+      return true;
+    } catch (error) {
+      this.logger.warn(
+        `Could not delete ${bucket}/${userId}/ objects: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+      return false;
+    }
+  }
+
+  /**
    * Best-effort deletion of the Supabase auth identity. Never throws: callers
    * have already finished their own work (row deleted / soft-deleted) and the
    * identity can be removed later by the deletion_requests purge job.

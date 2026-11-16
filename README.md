@@ -92,7 +92,7 @@ flutter run --dart-define=API_BASE_URL=http://10.0.2.2:3000/api/v1
 | GET | `/users/me` | ✅ | Current profile incl. `onboarded`; no profile → 404 `profile_incomplete` |
 | GET | `/users/me/reviews` | ✅ | Caller's reviews in every status (+ `venueName`, `venueSlug`), paginated |
 | PATCH | `/users/me` | ✅ | Display name / locale |
-| DELETE | `/users/me` | ✅ | GDPR erasure: Supabase auth user deleted now, profile soft-deleted + 30-day purge |
+| DELETE | `/users/me` | ✅ | GDPR erasure: reviews hidden (`removed`) + photos and Supabase auth user deleted now; profile soft-deleted + 30-day purge |
 | GET | `/users/me/export` | ✅ | GDPR data export (JSON) |
 | GET | `/cities` | — | `[{ city, country, slug, venueCount }]`, published venues only |
 | GET | `/venues` | — | List + filter (`lat`, `lng`, `radiusMeters`, `age`, `ageFrom`, `ageTo`, `sort`, `venueType`, `openNow`, `priceRange`, `q`, `city`=slug, `page`, `limit`) — see below |
@@ -239,10 +239,14 @@ These are deliberate fixes to gaps in the roadmap document:
   while still allowing return visits.
 - **Consent + deletion tables** for COPPA/GDPR-K/KVKK auditability; account
   deletion is soft-delete + a 30-day purge row, not an immediate cascade.
+  At deletion time the user's reviews become `removed` (migration `009`), so
+  they leave public lists, category ratings and — through the rating
+  trigger — the venue averages/counts used by `/venues` and `/search`; their
+  `review-photos/<userId>/` objects are deleted too.
   The Supabase auth user is deleted right away (service role) and the
   profile's email is replaced by `<id>@deleted.invalid`, so the address can
-  sign up again; if the auth deletion fails, the purge job must retry it
-  (`auth.admin.deleteUser(user_id)` is idempotent).
+  sign up again; if photo or auth deletion fails (`photosDeleted` /
+  `authUserDeleted` = false), the purge job must retry it (both idempotent).
 - **Comment length (20–4000)** enforced in both DTO and database constraint.
 - **`search_vector` generated column** keeps FTS in sync without an indexer;
   swap to Meilisearch when the catalogue exceeds one market.
