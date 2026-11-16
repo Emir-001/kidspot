@@ -76,3 +76,38 @@ describe('JwtAuthGuard dev bypass', () => {
     );
   });
 });
+
+describe('JwtAuthGuard bearer token', () => {
+  const originalEnv = process.env;
+
+  afterEach(() => {
+    process.env = originalEnv;
+  });
+
+  it('dev bypass açıkken bile Bearer token varsa token doğrulanır', async () => {
+    process.env = { ...originalEnv, NODE_ENV: 'test', DEV_AUTH_BYPASS: 'true' };
+    const verified: AuthenticatedUser = { id: '22222222-3333-4444-8555-666666666666', email: 'a@b.co' };
+    const verify = jest.fn().mockResolvedValue(verified);
+    const guard = new JwtAuthGuard({ verify } as unknown as SupabaseJwtService);
+    const request: FakeRequest = {
+      headers: { authorization: 'Bearer token-123', 'x-dev-user-id': DEV_USER_ID },
+    };
+
+    await expect(guard.canActivate(contextFor(request))).resolves.toBe(true);
+
+    expect(verify).toHaveBeenCalledWith('token-123');
+    expect(request.user).toEqual(verified);
+  });
+
+  it('geçersiz Bearer token dev header ile kurtarılmaz', async () => {
+    process.env = { ...originalEnv, NODE_ENV: 'test', DEV_AUTH_BYPASS: 'true' };
+    const verify = jest.fn().mockRejectedValue(new UnauthorizedException('Invalid or expired access token.'));
+    const guard = new JwtAuthGuard({ verify } as unknown as SupabaseJwtService);
+    const request: FakeRequest = {
+      headers: { authorization: 'Bearer bad', 'x-dev-user-id': DEV_USER_ID },
+    };
+
+    await expect(guard.canActivate(contextFor(request))).rejects.toBeInstanceOf(UnauthorizedException);
+    expect(request.user).toBeUndefined();
+  });
+});

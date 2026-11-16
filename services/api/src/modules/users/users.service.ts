@@ -1,9 +1,10 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import type { AuthenticatedUser } from '../../common/types/authenticated-user';
 import { DatabaseService } from '../../database/database.service';
+import { SupabaseAdminService } from '../auth/supabase-admin.service';
 import type { UpdateProfileDto } from './dto/update-profile.dto';
 
-interface UserRow {
+export interface UserRow {
   id: string;
   email: string;
   display_name: string | null;
@@ -15,14 +16,16 @@ interface UserRow {
   updated_at: Date;
 }
 
+export const USER_COLUMNS = `id, email, display_name, role, locale, age_verified, parental_consent,
+         created_at, updated_at`;
+
 const SELECT_USER = `
-  SELECT id, email, display_name, role, locale, age_verified, parental_consent,
-         created_at, updated_at
+  SELECT ${USER_COLUMNS}
   FROM users
   WHERE id = $1 AND deleted_at IS NULL
 `;
 
-function toPublicUser(row: UserRow) {
+export function toPublicUser(row: UserRow) {
   return {
     id: row.id,
     email: row.email,
@@ -31,90 +34,113 @@ function toPublicUser(row: UserRow) {
     locale: row.locale,
     ageVerified: row.age_verified,
     parentalConsent: row.parental_consent,
+    /** Passed the 18+ gate via POST /auth/sync; clients send others to onboarding. */
+    onboarded: row.age_verified,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
 }
 
+function profileIncomplete(status: 403 | 404) {
+  const body = {
+    message: 'Complete onboarding (POST /auth/sync) first.',
+    code: 'profile_incomplete',
+  };
+  return status === 404
+    ? new NotFoundException({ ...body, error: 'Not Found' })
+    : new ForbiddenException({ ...body, error: 'Forbidden' });
+}
+
 @Injectable()
 export class UsersService {
-  constructor(private readonly db: DatabaseService) {}
+  constructor(
+    private readonly db: DatabaseService,
+    private readonly supabaseAdmin: SupabaseAdminService,
+  ) {}
+
+  async findProfile(userId: string): Promise<UserRow | null> {
+    const { rows } = await this.db.query<UserRow>(SELECT_USER, [userId]);
+    return rows[0] ?? null;
+  }
 
   /**
-   * Makes sure a profile exists for the authenticated identity.
-   * Keeps the client from having to call /auth/sync before any read.
+   * Profiles are only created by POST /auth/sync (age gate + consents).
+   * Write endpoints (reviews, votes, reports, uploads) call this and get
+   * 403 `profile_incomplete` until the user has been onboarded.
    */
-  async ensureProfile(user: AuthenticatedUser): Promise<UserRow> {
-    const existing = await this.db.query<UserRow>(SELECT_USER, [user.id]);
-    if (existing.rows[0]) {
-      return existing.rows[0];
+  async requireOnboarded(user: AuthenticatedUser): Promise<UserRow> {
+    const profile = await this.findProfile(user.id);
+    if (!profile?.age_verified) {
+      throw profileIncomplete(403);
     }
+    return profile;
+  }
 
-    const email = user.email ?? `${user.id}@unknown.local`;
-    const inserted = await this.db.query<UserRow>(
-      `INSERT INTO users (id, email, display_name)
-       VALUES ($1, $2, NULL)
-       ON CONFLICT (id) DO NOTHING
-       RETURNING id, email, display_name, role, locale, age_verified, parental_consent,
-                 created_at, updated_at`,
-      [user.id, email],
-    );
-
-    if (inserted.rows[0]) {
-      return inserted.rows[0];
+  async requireProfile(user: AuthenticatedUser): Promise<UserRow> {
+    const profile = await this.findProfile(user.id);
+    if (!profile) {
+      throw profileIncomplete(404);
     }
-
-    const retry = await this.db.query<UserRow>(SELECT_USER, [user.id]);
-    if (!retry.rows[0]) {
-      throw new NotFoundException('User profile not found.');
-    }
-    return retry.rows[0];
+    return profile;
   }
 
   async getMe(user: AuthenticatedUser) {
-    return toPublicUser(await this.ensureProfile(user));
+    return toPublicUser(await this.requireProfile(user));
   }
 
   async updateMe(user: AuthenticatedUser, dto: UpdateProfileDto) {
-    await this.ensureProfile(user);
+    await this.requireProfile(user);
     const { rows } = await this.db.query<UserRow>(
       `UPDATE users
        SET display_name = COALESCE($2, display_name),
            locale = COALESCE($3, locale)
        WHERE id = $1 AND deleted_at IS NULL
-       RETURNING id, email, display_name, role, locale, age_verified, parental_consent,
-                 created_at, updated_at`,
+       RETURNING ${USER_COLUMNS}`,
       [user.id, dto.displayName ?? null, dto.locale ?? null],
     );
 
     if (!rows[0]) {
-      throw new NotFoundException('User profile not found.');
+      throw profileIncomplete(404);
     }
     return toPublicUser(rows[0]);
   }
 
   /**
-   * GDPR/KVKK right to erasure. The profile is soft-deleted immediately
-   * (auth sessions stop working) and purged by a scheduled job after 30 days.
+   * GDPR/KVKK right to erasure.
+   * - Product profile: soft-deleted now, its email replaced by a placeholder
+   *   (frees the address for a new sign-up) and purged by a scheduled job
+   *   after 30 days via `deletion_requests`.
+   * - Supabase auth identity: deleted immediately with the service role, so
+   *   the user can no longer sign in or refresh a session. If that call fails
+   *   the request is still queued; the purge job must delete the auth user
+   *   (`auth.admin.deleteUser(user_id)`, idempotent) when it processes the row.
+   * A user who never finished onboarding has no profile: only the auth
+   * identity is deleted and `scheduledFor` is null.
    */
-  async requestDeletion(user: AuthenticatedUser): Promise<{ scheduledFor: Date }> {
-    await this.ensureProfile(user);
+  async requestDeletion(
+    user: AuthenticatedUser,
+  ): Promise<{ scheduledFor: Date | null; authUserDeleted: boolean }> {
     const { rows } = await this.db.query<{ scheduled_for: Date }>(
       `WITH soft AS (
-         UPDATE users SET deleted_at = now()
+         UPDATE users
+         SET deleted_at = now(),
+             email = id::text || '@deleted.invalid'
          WHERE id = $1 AND deleted_at IS NULL
+         RETURNING id
        )
        INSERT INTO deletion_requests (user_id)
-       VALUES ($1)
+       SELECT id FROM soft
        RETURNING scheduled_for`,
       [user.id],
     );
-    return { scheduledFor: rows[0].scheduled_for };
+
+    const authUserDeleted = await this.supabaseAdmin.deleteAuthUser(user.id);
+    return { scheduledFor: rows[0]?.scheduled_for ?? null, authUserDeleted };
   }
 
   /** GDPR Art. 20 data export — JSON of everything tied to the account. */
   async exportMe(user: AuthenticatedUser) {
-    const profile = await this.ensureProfile(user);
+    const profile = await this.requireProfile(user);
     const [reviews, consents] = await Promise.all([
       this.db.query(
         `SELECT id, venue_id, overall_rating, comment, created_at

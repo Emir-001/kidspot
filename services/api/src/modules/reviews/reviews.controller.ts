@@ -5,6 +5,7 @@ import {
   Get,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Query,
   UseGuards,
@@ -17,6 +18,7 @@ import type { AuthenticatedUser } from '../../common/types/authenticated-user';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CreateReviewDto } from './dto/create-review.dto';
 import { ReportDto } from './dto/report.dto';
+import { UpdateReviewDto } from './dto/update-review.dto';
 import { ReviewsService } from './reviews.service';
 
 @Controller('venues/:venueId/reviews')
@@ -47,6 +49,17 @@ export class VenueReviewsController {
 export class ReviewsController {
   constructor(private readonly reviewsService: ReviewsService) {}
 
+  @Patch(':id')
+  @UseGuards(JwtAuthGuard)
+  @Throttle(RATE_LIMITS.reviewWrite)
+  update(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: UpdateReviewDto,
+  ) {
+    return this.reviewsService.update(user, id, dto);
+  }
+
   @Delete(':id')
   @UseGuards(JwtAuthGuard)
   remove(@CurrentUser() user: AuthenticatedUser, @Param('id', new ParseUUIDPipe()) id: string) {
@@ -68,5 +81,18 @@ export class ReviewsController {
     @Body() dto: ReportDto,
   ) {
     return this.reviewsService.report(user, id, dto);
+  }
+}
+
+/** Lives here (not in UsersController) because UsersModule cannot import ReviewsModule. */
+@Controller('users/me/reviews')
+@UseGuards(JwtAuthGuard)
+export class MyReviewsController {
+  constructor(private readonly reviewsService: ReviewsService) {}
+
+  /** The caller's reviews in every status (pending/published/rejected). */
+  @Get()
+  list(@CurrentUser() user: AuthenticatedUser, @Query() pagination: PaginationDto) {
+    return this.reviewsService.listMine(user, pagination.page, pagination.limit);
   }
 }

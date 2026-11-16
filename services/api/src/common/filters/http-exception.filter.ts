@@ -26,6 +26,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
     let status = HttpStatus.INTERNAL_SERVER_ERROR;
     let message: string | string[] = 'Internal server error';
     let error = 'Internal Server Error';
+    let code: string | undefined;
 
     if (exception instanceof HttpException) {
       status = exception.getStatus();
@@ -33,9 +34,11 @@ export class HttpExceptionFilter implements ExceptionFilter {
       if (typeof body === 'string') {
         message = body;
       } else if (typeof body === 'object' && body !== null) {
-        const payload = body as { message?: string | string[]; error?: string };
+        const payload = body as { message?: string | string[]; error?: string; code?: unknown };
         message = payload.message ?? exception.message;
         error = payload.error ?? exception.name;
+        // Machine-readable reason (e.g. 'age_restricted') for clients to branch on.
+        code = typeof payload.code === 'string' ? payload.code : undefined;
       }
     } else {
       this.logger.error(
@@ -48,6 +51,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
       statusCode: status,
       message,
       error,
+      ...(code ? { code } : {}),
       requestId,
     });
   }

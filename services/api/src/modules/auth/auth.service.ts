@@ -1,94 +1,127 @@
-import { Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  GoneException,
+  Injectable,
+} from '@nestjs/common';
+import { isIP } from 'node:net';
 import { DatabaseService } from '../../database/database.service';
 import type { AuthenticatedUser } from '../../common/types/authenticated-user';
+import { toPublicUser, USER_COLUMNS, type UserRow } from '../users/users.service';
+import { isOldEnough, isPlausibleBirthYear, MIN_USER_AGE } from './age-gate';
 import type { AuthSyncDto } from './dto/auth-sync.dto';
+import { SupabaseAdminService } from './supabase-admin.service';
 
-const MIN_AGE_WITHOUT_CONSENT = 13;
-
-export interface UserRecord {
-  id: string;
-  email: string;
-  display_name: string | null;
-  role: string;
-  locale: string;
-  age_verified: boolean;
-  parental_consent: string;
-  created_at: Date;
-  updated_at: Date;
+export interface RequestMeta {
+  ip?: string;
+  userAgent?: string;
 }
 
 @Injectable()
 export class AuthService {
-  constructor(private readonly db: DatabaseService) {}
+  constructor(
+    private readonly db: DatabaseService,
+    private readonly supabaseAdmin: SupabaseAdminService,
+  ) {}
 
   /**
-   * Creates or refreshes the product profile after a Supabase sign-up/sign-in.
-   * Age gate: under-13 accounts stay unverified until a parent consents.
+   * Onboarding after a Supabase sign-up/sign-in: 18+ age gate, profile upsert
+   * and an append-only consent audit trail (terms, privacy, optional marketing).
+   * Under-18: no profile is kept (an existing one is deleted together with its
+   * data) and the Supabase auth user is deleted too, best effort.
    */
-  async sync(authUser: AuthenticatedUser, input: AuthSyncDto) {
+  async sync(authUser: AuthenticatedUser, input: AuthSyncDto, meta: RequestMeta = {}) {
+    if (!isPlausibleBirthYear(input.birthYear)) {
+      throw new BadRequestException({
+        message: 'birthYear cannot be in the future.',
+        error: 'Bad Request',
+        code: 'invalid_birth_year',
+      });
+    }
+
+    if (!isOldEnough(input.birthYear)) {
+      await this.db.query('DELETE FROM users WHERE id = $1', [authUser.id]);
+      await this.supabaseAdmin.deleteAuthUser(authUser.id);
+      throw new ForbiddenException({
+        message: `KidSpot accounts are for adults (${MIN_USER_AGE}+) only.`,
+        error: 'Forbidden',
+        code: 'age_restricted',
+      });
+    }
+
     const email = authUser.email;
     if (!email) {
-      throw new Error('Authenticated user has no email.');
+      throw new BadRequestException({
+        message: 'The access token carries no email address.',
+        error: 'Bad Request',
+        code: 'email_required',
+      });
     }
 
-    const currentYear = new Date().getFullYear();
-    const age = input.birthYear ? currentYear - input.birthYear : null;
-    const underage = age !== null && age < MIN_AGE_WITHOUT_CONSENT;
+    const ip = meta.ip && isIP(meta.ip) ? meta.ip : null;
+    const userAgent = meta.userAgent ? meta.userAgent.slice(0, 512) : null;
 
-    const ageVerified = age === null ? false : !underage || Boolean(input.parentalConsentToken);
-    const parentalConsent = underage
-      ? input.parentalConsentToken
-        ? 'granted'
-        : 'pending'
-      : 'not_required';
+    let row: UserRow | undefined;
+    try {
+      row = await this.db.transaction(async (client) => {
+        const { rows } = await client.query<UserRow>(
+          `INSERT INTO users (id, email, display_name, locale, birth_year, age_verified, parental_consent)
+           VALUES ($1, $2, $3, COALESCE($4, 'en'), $5, TRUE, 'not_required')
+           ON CONFLICT (id) DO UPDATE
+             SET email = EXCLUDED.email,
+                 display_name = COALESCE(EXCLUDED.display_name, users.display_name),
+                 -- $4 (not EXCLUDED) so an omitted locale keeps the stored one.
+                 locale = COALESCE($4, users.locale),
+                 birth_year = EXCLUDED.birth_year,
+                 age_verified = TRUE,
+                 parental_consent = 'not_required',
+                 updated_at = now()
+             WHERE users.deleted_at IS NULL
+           RETURNING ${USER_COLUMNS}`,
+          [authUser.id, email, input.displayName ?? null, input.locale ?? null, input.birthYear],
+        );
+        if (!rows[0]) {
+          // Conflict on a soft-deleted profile: the update was skipped.
+          return undefined;
+        }
 
-    const { rows } = await this.db.query<UserRecord>(
-      `INSERT INTO users (id, email, display_name, locale, birth_year, age_verified, parental_consent)
-       VALUES ($1, $2, $3, COALESCE($4, 'en'), $5, $6, $7)
-       ON CONFLICT (id) DO UPDATE
-         SET email = EXCLUDED.email,
-             display_name = COALESCE(EXCLUDED.display_name, users.display_name),
-             -- $4 (not EXCLUDED) so an omitted locale keeps the stored one.
-             locale = COALESCE($4, users.locale),
-             age_verified = CASE WHEN EXCLUDED.age_verified THEN TRUE ELSE users.age_verified END,
-             parental_consent = CASE
-                 WHEN users.parental_consent = 'granted' THEN users.parental_consent
-                 ELSE EXCLUDED.parental_consent
-             END,
-             updated_at = now()
-       RETURNING id, email, display_name, role, locale, age_verified, parental_consent,
-                 created_at, updated_at`,
-      [
-        authUser.id,
-        email,
-        input.displayName ?? null,
-        input.locale ?? null,
-        input.birthYear ?? null,
-        ageVerified,
-        parentalConsent,
-      ],
-    );
-
-    if (input.birthYear) {
-      await this.db.query(
-        `INSERT INTO consent_records (user_id, consent_type, granted, policy_version)
-         VALUES ($1, 'terms', TRUE, '2026-11-01')`,
-        [authUser.id],
-      );
+        const consents: Array<[string, boolean]> = [
+          ['terms', true],
+          ['privacy', true],
+        ];
+        if (input.marketingOptIn !== undefined) {
+          consents.push(['marketing', input.marketingOptIn]);
+        }
+        for (const [type, granted] of consents) {
+          await client.query(
+            `INSERT INTO consent_records
+               (user_id, consent_type, granted, policy_version, ip_address, user_agent)
+             VALUES ($1, $2, $3, $4, $5, $6)`,
+            [authUser.id, type, granted, input.policyVersion, ip, userAgent],
+          );
+        }
+        return rows[0];
+      });
+    } catch (error) {
+      if ((error as { code?: string }).code === '23505') {
+        throw new ConflictException({
+          message: 'This email address belongs to another KidSpot profile.',
+          error: 'Conflict',
+          code: 'email_in_use',
+        });
+      }
+      throw error;
     }
 
-    const row = rows[0];
-    // Same camelCase shape as GET /users/me (shared-types `User`).
-    return {
-      id: row.id,
-      email: row.email,
-      displayName: row.display_name,
-      role: row.role,
-      locale: row.locale,
-      ageVerified: row.age_verified,
-      parentalConsent: row.parental_consent,
-      createdAt: row.created_at,
-      updatedAt: row.updated_at,
-    };
+    if (!row) {
+      throw new GoneException({
+        message: 'This account has been deleted.',
+        error: 'Gone',
+        code: 'account_deleted',
+      });
+    }
+
+    return toPublicUser(row);
   }
 }

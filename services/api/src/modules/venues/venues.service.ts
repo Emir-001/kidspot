@@ -316,7 +316,7 @@ export class VenuesService {
   }
 
   async create(user: AuthenticatedUser, dto: CreateVenueDto) {
-    await this.usersService.ensureProfile(user);
+    await this.usersService.requireOnboarded(user);
 
     const ageMin = dto.ageMin ?? 0;
     const ageMax = dto.ageMax ?? 12;

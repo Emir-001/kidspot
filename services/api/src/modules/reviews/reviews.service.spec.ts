@@ -2,7 +2,7 @@ import { HttpException, NotFoundException } from '@nestjs/common';
 import type { AuthenticatedUser } from '../../common/types/authenticated-user';
 import type { DatabaseService } from '../../database/database.service';
 import type { UsersService } from '../users/users.service';
-import { ReviewsService } from './reviews.service';
+import { ReviewsService, statusAfterEdit } from './reviews.service';
 
 const REVIEW_ID = '7d1e2f3a-4b5c-4d6e-8f70-123456789abc';
 const user: AuthenticatedUser = { id: '11111111-2222-4333-8444-555555555555', email: 'p@example.com' };
@@ -10,7 +10,7 @@ const user: AuthenticatedUser = { id: '11111111-2222-4333-8444-555555555555', em
 function setup(query: jest.Mock, transaction: jest.Mock = jest.fn()) {
   const db = { query, transaction } as unknown as DatabaseService;
   const usersService = {
-    ensureProfile: jest.fn().mockResolvedValue({}),
+    requireOnboarded: jest.fn().mockResolvedValue({}),
   } as unknown as UsersService;
   return { service: new ReviewsService(db, usersService), transaction };
 }
@@ -71,5 +71,65 @@ describe('ReviewsService.markHelpful', () => {
       helpful: true,
       helpfulCount: 4,
     });
+  });
+});
+
+describe('ReviewsService.create', () => {
+  const VENUE_ID = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+  const clean = 'Harika bir mekan, çocuklar çok eğlendi ve personel ilgiliydi.';
+
+  function createSetup(insert: () => Promise<unknown>) {
+    const query = jest.fn(async (sql: string, _params?: unknown[]) => {
+      if (sql.startsWith('SELECT id FROM venues')) return { rowCount: 1, rows: [{ id: VENUE_ID }] };
+      return insert();
+    });
+    return { query, ...setup(query) };
+  }
+
+  it('aynı mekana ikinci yorum 409 review_exists döner (unique ihlali)', async () => {
+    const { service } = createSetup(async () => {
+      throw Object.assign(new Error('duplicate key'), { code: '23505' });
+    });
+
+    const error = await captureRejection(service.create(user, VENUE_ID, { overallRating: 5, comment: clean }));
+
+    expect(error.getStatus()).toBe(409);
+    expect(error.getResponse()).toMatchObject({ code: 'review_exists' });
+  });
+
+  it.each([
+    [clean, 'published'],
+    ['Detaylar için https://ornek.com sitesine bakın, çok güzel.', 'pending'],
+  ])('moderasyon sonucunu status olarak yazar: %s → %s', async (comment, status) => {
+    const { service, query } = createSetup(async () => ({ rowCount: 1, rows: [{ status }] }));
+
+    await service.create(user, VENUE_ID, { overallRating: 4, comment });
+
+    const insertCall = query.mock.calls.find(([sql]) => String(sql).includes('INSERT INTO reviews'));
+    expect(insertCall?.[1]?.[9]).toBe(status);
+  });
+
+  it('whitelist dışı foto URL 400 invalid_photo_url döner ve insert yapılmaz', async () => {
+    const insert = jest.fn();
+    const { service } = createSetup(insert);
+
+    const error = await captureRejection(
+      service.create(user, VENUE_ID, { overallRating: 4, photos: ['https://evil.example/x.png'] }),
+    );
+
+    expect(error.getStatus()).toBe(400);
+    expect(error.getResponse()).toMatchObject({ code: 'invalid_photo_url' });
+    expect(insert).not.toHaveBeenCalled();
+  });
+});
+
+describe('statusAfterEdit', () => {
+  it('temiz düzenleme yayınlanır, şüpheli düzenleme beklemeye alınır', () => {
+    expect(statusAfterEdit('Gayet temiz ve güzel bir yer, tavsiye ederim.', 'pending')).toBe('published');
+    expect(statusAfterEdit('Bilgi için bana yazın: anne@example.com olur.', 'published')).toBe('pending');
+  });
+
+  it('moderatörün reddettiği yorum düzenlenince doğrudan yayınlanmaz', () => {
+    expect(statusAfterEdit('Gayet temiz ve güzel bir yer, tavsiye ederim.', 'rejected')).toBe('pending');
   });
 });

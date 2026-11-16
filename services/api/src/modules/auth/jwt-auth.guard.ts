@@ -11,6 +11,13 @@ export class JwtAuthGuard implements CanActivate {
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest<Request & { user?: AuthenticatedUser }>();
+    const header = request.headers.authorization;
+
+    // A bearer token is always verified, even when the dev bypass is enabled.
+    if (header?.startsWith('Bearer ')) {
+      request.user = await this.supabaseJwt.verify(header.slice('Bearer '.length).trim());
+      return true;
+    }
 
     // Development shortcut — opt-in through env, never available in production.
     if (process.env.NODE_ENV !== 'production' && process.env.DEV_AUTH_BYPASS === 'true') {
@@ -30,12 +37,6 @@ export class JwtAuthGuard implements CanActivate {
       }
     }
 
-    const header = request.headers.authorization;
-    if (!header?.startsWith('Bearer ')) {
-      throw new UnauthorizedException('Missing bearer token.');
-    }
-
-    request.user = await this.supabaseJwt.verify(header.slice('Bearer '.length).trim());
-    return true;
+    throw new UnauthorizedException('Missing bearer token.');
   }
 }

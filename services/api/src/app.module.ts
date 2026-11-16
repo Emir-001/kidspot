@@ -9,6 +9,7 @@ import { AuthModule } from './modules/auth/auth.module';
 import { HealthModule } from './modules/health/health.module';
 import { ReviewsModule } from './modules/reviews/reviews.module';
 import { SearchModule } from './modules/search/search.module';
+import { UploadsModule } from './modules/uploads/uploads.module';
 import { UsersModule } from './modules/users/users.module';
 import { VenuesModule } from './modules/venues/venues.module';
 import { WaitlistModule } from './modules/waitlist/waitlist.module';
@@ -25,6 +26,7 @@ import { WaitlistModule } from './modules/waitlist/waitlist.module';
     VenuesModule,
     ReviewsModule,
     SearchModule,
+    UploadsModule,
     WaitlistModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: AppThrottlerGuard }],

@@ -38,7 +38,8 @@ helpful-vote 404 were added and exercised the same way on 2026-11-12.
 | Flutter: map view, Supabase login, onboarding, push | ⬜ next |
 | Redis-backed rate limiting (multi-instance), Meilisearch indexer, S3/R2 uploads | ⬜ next (containers start, the API does not use them yet) |
 | Venue photos in the seed | ⬜ none — `photoUrl` is `null` for every seeded venue |
-| API unit tests (jest + ts-jest, incl. an HTTP-level 429 test) | ✅ 7 suites, 83 tests |
+| API unit tests (jest + ts-jest, incl. an HTTP-level 429 test) | ✅ 12 suites, 136 tests |
+| Real Supabase sign-in, 18+ onboarding, reviews + photo upload (local stack) | ✅ `services/api/scripts/e2e-auth-review.mjs` |
 
 ## Quick start
 
@@ -87,10 +88,11 @@ flutter run --dart-define=API_BASE_URL=http://10.0.2.2:3000/api/v1
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
 | GET | `/health` | — | Liveness + DB latency |
-| POST | `/auth/sync` | ✅ | Create/refresh profile after Supabase sign-in (age gate) |
-| GET | `/users/me` | ✅ | Current profile |
+| POST | `/auth/sync` | ✅ | Onboarding after Supabase sign-in: 18+ gate + consents → 200 `User`; under 18 → 403 `age_restricted` |
+| GET | `/users/me` | ✅ | Current profile incl. `onboarded`; no profile → 404 `profile_incomplete` |
+| GET | `/users/me/reviews` | ✅ | Caller's reviews in every status (+ `venueName`, `venueSlug`), paginated |
 | PATCH | `/users/me` | ✅ | Display name / locale |
-| DELETE | `/users/me` | ✅ | GDPR erasure request (30-day purge) |
+| DELETE | `/users/me` | ✅ | GDPR erasure: Supabase auth user deleted now, profile soft-deleted + 30-day purge |
 | GET | `/users/me/export` | ✅ | GDPR data export (JSON) |
 | GET | `/cities` | — | `[{ city, country, slug, venueCount }]`, published venues only |
 | GET | `/venues` | — | List + filter (`lat`, `lng`, `radiusMeters`, `age`, `ageFrom`, `ageTo`, `sort`, `venueType`, `openNow`, `priceRange`, `q`, `city`=slug, `page`, `limit`) — see below |
@@ -98,8 +100,10 @@ flutter run --dart-define=API_BASE_URL=http://10.0.2.2:3000/api/v1
 | POST | `/venues` | ✅ | Submit a venue (lands as `pending`) |
 | PATCH | `/venues/:id` | ✅ | Owner/admin edits (location changes blocked) |
 | GET | `/venues/:id/reviews` | — | Paginated published reviews |
-| POST | `/venues/:id/reviews` | ✅ | Create review (comment ≥ 20 chars); 10/min per IP |
+| POST | `/venues/:id/reviews` | ✅ | Onboarded users only; one per venue (409 `review_exists`); `status` = `published` or `pending` (auto-moderation); ≤ 4 photos from `/uploads/review-photo`; 10/min per IP |
+| PATCH | `/reviews/:id` | ✅ | Author edits; status re-moderated; 10/min per IP |
 | DELETE | `/reviews/:id` | ✅ | Author or admin |
+| POST | `/uploads/review-photo` | ✅ | `{ venueId, contentType }` → signed upload URL + `publicUrl` (JPEG/PNG/WebP, 5 MB); 10/min per IP |
 | POST | `/reviews/:id/helpful` | ✅ | Idempotent helpful vote; 404 for unknown **or unpublished** reviews |
 | POST | `/reviews/:id/report` | ✅ | Moderation queue; 10/min per IP |
 | GET | `/search?q=` | — | Ranked full-text search |
@@ -142,10 +146,73 @@ web server, which renders/statically builds pages from a single IP
 `trust proxy`, so behind a reverse proxy every client shares the proxy's IP
 until that is configured.
 
+### Auth (local Supabase)
+
+Real sign-in uses a local Supabase stack (Docker) next to the PostGIS compose
+stack; they do not share ports. Config lives in `supabase/config.toml`
+(realtime, edge runtime, analytics and vector are off; Studio is on).
+
+```bash
+npx supabase start          # repo root; first run pulls the images
+npx supabase status -o env  # URLs and keys of the running stack
+npx supabase stop           # keeps data; `stop --no-backup` wipes it
+```
+
+| Service | URL |
+|---|---|
+| API gateway (auth, storage) | `http://127.0.0.1:54321` |
+| Postgres (Supabase's own, not the app DB) | `postgresql://postgres:postgres@127.0.0.1:54322/postgres` |
+| Studio | `http://127.0.0.1:54323` |
+| Mailpit (every auth mail, e.g. sign-up confirmation) | `http://127.0.0.1:54324` |
+
+- **Auth settings:** `site_url = http://localhost:3001`, redirects allowed to
+  `http://localhost:3001/**`, email confirmation **on** (open the link from
+  Mailpit). Google/Apple are prepared but disabled: set
+  `SUPABASE_AUTH_EXTERNAL_{GOOGLE,APPLE}_CLIENT_ID` / `..._SECRET` (e.g. in
+  `supabase/.env`, gitignored) and flip `enabled = true`.
+- **Storage:** bucket `review-photos` (public read, 5 MB,
+  `image/jpeg|png|webp`) comes from
+  `supabase/migrations/20261112000000_review_photos_bucket.sql`; the
+  rollback is in `supabase/rollbacks/` (empty the bucket first).
+- **Keys** (`npx supabase status -o env`): copy `API_URL` →
+  `SUPABASE_URL`, `SERVICE_ROLE_KEY` → `SUPABASE_SERVICE_ROLE_KEY` and,
+  optionally, `JWT_SECRET` → `SUPABASE_JWT_SECRET` into `services/api/.env`.
+  The web app needs `API_URL` as `NEXT_PUBLIC_SUPABASE_URL` and `ANON_KEY`
+  (or `PUBLISHABLE_KEY`) as the anon key. The service role key is server-only.
+- **Token verification** follows the token's `alg`: asymmetric tokens
+  (ES256/RS256/EdDSA, what CLI 3.x issues locally) are checked against
+  `${SUPABASE_URL}/auth/v1/.well-known/jwks.json`; HS256 only against
+  `SUPABASE_JWT_SECRET` (rejected when unset).
+- **Flow:** sign up → confirm mail → sign in → `POST /auth/sync`
+  `{ birthYear, acceptTerms: true, acceptPrivacy: true, policyVersion, displayName?, locale?, marketingOptIn? }`.
+  18+ only (year-based: `currentYear - birthYear >= 18`). Under 18 → 403
+  `age_restricted`; the profile row (if any) and the Supabase auth user are
+  deleted. Until sync, `GET /users/me` → 404 `profile_incomplete` and write
+  endpoints → 403 `profile_incomplete`. Only the birth year is stored.
+- **End-to-end check** (API running, stack up, seeded DB):
+  `node services/api/scripts/e2e-auth-review.mjs` signs up two users through
+  Mailpit, exercises sync/reviews/upload/deletion and removes everything it created.
+
+**Moving to Supabase Cloud** — change these env values (no code changes):
+
+| Where | Variable | Cloud value |
+|---|---|---|
+| API | `SUPABASE_URL` | `https://<ref>.supabase.co` |
+| API | `SUPABASE_SERVICE_ROLE_KEY` | Settings → API → `service_role` (secret) |
+| API | `SUPABASE_JWT_SECRET` | empty with JWT signing keys; legacy HS256 secret otherwise |
+| API | `DEV_AUTH_BYPASS` | `false` (ignored anyway when `NODE_ENV=production`) |
+| Web | `NEXT_PUBLIC_SUPABASE_URL` / anon key | project URL / `anon` (or publishable) key |
+| Supabase | Auth URL config | production `site_url` + redirect URLs (dashboard or `supabase config push`) |
+| Supabase | SMTP | a real provider instead of Mailpit (`[auth.email.smtp]`) |
+
+Apply the bucket migration with `npx supabase link --project-ref <ref>` +
+`npx supabase db push`.
+
 ### Development auth
 
 With `NODE_ENV != production` and `DEV_AUTH_BYPASS=true`, any request carrying
-`x-dev-user-id: <uuid>` is authenticated as that user. This is how you exercise
+`x-dev-user-id: <uuid>` (and no `Authorization: Bearer` header — a bearer
+token is always verified) is authenticated as that user. This is how you exercise
 protected endpoints before Supabase is wired up:
 
 ```bash
@@ -164,10 +231,15 @@ These are deliberate fixes to gaps in the roadmap document:
   predicate rather than application-side parsing.
 - **Rating aggregates via trigger** (`average_rating`, `review_count`) — the map
   and list read one row per venue instead of joining reviews on every request.
-- **Reviews are unique per user per venue per month.** Prevents review bombing
+- **Reviews are unique per user per venue** (migration `008`; before: per month).
+  Authors edit with `PATCH /reviews/:id`. Prevents review bombing
   while still allowing return visits.
 - **Consent + deletion tables** for COPPA/GDPR-K/KVKK auditability; account
   deletion is soft-delete + a 30-day purge row, not an immediate cascade.
+  The Supabase auth user is deleted right away (service role) and the
+  profile's email is replaced by `<id>@deleted.invalid`, so the address can
+  sign up again; if the auth deletion fails, the purge job must retry it
+  (`auth.admin.deleteUser(user_id)` is idempotent).
 - **Comment length (20–4000)** enforced in both DTO and database constraint.
 - **`search_vector` generated column** keeps FTS in sync without an indexer;
   swap to Meilisearch when the catalogue exceeds one market.
@@ -202,7 +274,7 @@ flutter test
 ```
 
 Status on this machine (2026-11-12): the four npm commands above pass
-(`jest`: 7 suites, 83 tests). The Flutter
+(`jest`: 12 suites, 136 tests). The Flutter
 platform folders (`android/`, `ios/`) were generated with `flutter create` and
 are committed as scaffolding.
 

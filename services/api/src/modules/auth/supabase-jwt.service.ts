@@ -1,32 +1,99 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
-import { createRemoteJWKSet, jwtVerify, JWTPayload } from 'jose';
+import {
+  createRemoteJWKSet,
+  decodeProtectedHeader,
+  jwtVerify,
+  JWTPayload,
+  JWTVerifyGetKey,
+} from 'jose';
 import type { AuthenticatedUser } from '../../common/types/authenticated-user';
 
+/** Asymmetric algorithms Supabase signs with when JWT signing keys are in use. */
+const ASYMMETRIC_ALGORITHMS = ['RS256', 'ES256', 'EdDSA'];
+
+export type JwtStrategy = 'hs256' | 'jwks';
+
 /**
- * Verifies Supabase-issued access tokens against the project JWKS.
- * No shared secret is stored — keys rotate on Supabase's side.
+ * Picks the verification strategy from the token's `alg` header.
+ * HS256 is only ever checked against SUPABASE_JWT_SECRET and asymmetric
+ * algorithms only against the JWKS, so a token cannot switch key types
+ * (no RS256/HS256 confusion).
+ */
+export function jwtStrategyFor(alg: string | undefined): JwtStrategy | null {
+  if (alg === 'HS256') return 'hs256';
+  if (alg && ASYMMETRIC_ALGORITHMS.includes(alg)) return 'jwks';
+  return null;
+}
+
+/**
+ * Verifies Supabase-issued access tokens.
+ * - Asymmetric tokens (cloud projects with signing keys): project JWKS at
+ *   `${SUPABASE_URL}/auth/v1/.well-known/jwks.json`; keys rotate on Supabase's side.
+ * - HS256 tokens (legacy projects, local `supabase start`): SUPABASE_JWT_SECRET.
+ *   Rejected when that secret is not configured.
  */
 @Injectable()
 export class SupabaseJwtService {
-  private jwks: ReturnType<typeof createRemoteJWKSet> | null = null;
+  private jwks: JWTVerifyGetKey | null = null;
+  private jwksUrl: string | null = null;
 
   async verify(token: string): Promise<AuthenticatedUser> {
-    const supabaseUrl = process.env.SUPABASE_URL?.replace(/\/$/, '');
-    if (!supabaseUrl) {
-      throw new UnauthorizedException('Supabase auth is not configured on this server.');
-    }
-
-    if (!this.jwks) {
-      this.jwks = createRemoteJWKSet(
-        new URL(`${supabaseUrl}/auth/v1/.well-known/jwks.json`),
-      );
-    }
-
+    let alg: string | undefined;
     try {
-      const { payload } = await jwtVerify(token, this.jwks, {
-        audience: process.env.SUPABASE_JWT_AUD ?? 'authenticated',
-      });
-      return this.toAuthenticatedUser(payload);
+      alg = decodeProtectedHeader(token).alg;
+    } catch {
+      throw new UnauthorizedException('Invalid or expired access token.');
+    }
+
+    const audience = process.env.SUPABASE_JWT_AUD ?? 'authenticated';
+    const strategy = jwtStrategyFor(alg);
+
+    let payload: JWTPayload;
+    if (strategy === 'hs256') {
+      const secret = process.env.SUPABASE_JWT_SECRET;
+      if (!secret) {
+        throw new UnauthorizedException('HS256 tokens are not accepted by this server.');
+      }
+      payload = await this.verifyWith(token, new TextEncoder().encode(secret), ['HS256'], audience);
+    } else if (strategy === 'jwks') {
+      const supabaseUrl = process.env.SUPABASE_URL?.replace(/\/$/, '');
+      if (!supabaseUrl) {
+        throw new UnauthorizedException('Supabase auth is not configured on this server.');
+      }
+      payload = await this.verifyWith(
+        token,
+        this.getJwks(`${supabaseUrl}/auth/v1/.well-known/jwks.json`),
+        ASYMMETRIC_ALGORITHMS,
+        audience,
+      );
+    } else {
+      throw new UnauthorizedException('Invalid or expired access token.');
+    }
+
+    return this.toAuthenticatedUser(payload);
+  }
+
+  /** Separate method so tests can substitute a local key set. */
+  protected getJwks(url: string): JWTVerifyGetKey {
+    if (!this.jwks || this.jwksUrl !== url) {
+      this.jwks = createRemoteJWKSet(new URL(url));
+      this.jwksUrl = url;
+    }
+    return this.jwks;
+  }
+
+  private async verifyWith(
+    token: string,
+    key: Uint8Array | JWTVerifyGetKey,
+    algorithms: string[],
+    audience: string,
+  ): Promise<JWTPayload> {
+    try {
+      const { payload } =
+        key instanceof Uint8Array
+          ? await jwtVerify(token, key, { algorithms, audience })
+          : await jwtVerify(token, key, { algorithms, audience });
+      return payload;
     } catch {
       throw new UnauthorizedException('Invalid or expired access token.');
     }

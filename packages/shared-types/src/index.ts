@@ -34,9 +34,15 @@ export interface User {
   displayName: string | null;
   role: UserRole;
   locale: string;
-  /** true when the account passed the age gate (13+ or parental consent). */
+  /** true when the account passed the 18+ age gate (POST /auth/sync). */
   ageVerified: boolean;
   parentalConsent: ConsentStatus;
+  /**
+   * Finished onboarding (age gate + consents). `false` → send the user to
+   * onboarding. A user with no profile at all gets 404 `profile_incomplete`
+   * from `GET /users/me`.
+   */
+  onboarded: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -138,8 +144,34 @@ export interface ApiError {
   statusCode: number;
   message: string | string[];
   error: string;
+  /** Machine-readable reason, present on errors clients branch on. */
+  code?: ApiErrorCode;
   requestId?: string;
 }
+
+/**
+ * - `age_restricted` (403, POST /auth/sync): under 18; profile and auth user deleted.
+ * - `profile_incomplete` (404 on GET/PATCH /users/me, GET /users/me/export,
+ *   GET /users/me/reviews; 403 on write endpoints): call POST /auth/sync first.
+ * - `invalid_birth_year` (400): birthYear in the future.
+ * - `email_required` (400): the access token has no email claim.
+ * - `email_in_use` (409): another profile owns this email.
+ * - `account_deleted` (410, POST /auth/sync): the profile was deleted.
+ * - `review_exists` (409): one review per venue; edit with PATCH /reviews/:id.
+ * - `invalid_photo_url` (400): photos[] must come from POST /uploads/review-photo.
+ * - `supabase_unavailable` (503) / `storage_unavailable` (502): server-side Supabase problem.
+ */
+export type ApiErrorCode =
+  | 'age_restricted'
+  | 'profile_incomplete'
+  | 'invalid_birth_year'
+  | 'email_required'
+  | 'email_in_use'
+  | 'account_deleted'
+  | 'review_exists'
+  | 'invalid_photo_url'
+  | 'supabase_unavailable'
+  | 'storage_unavailable';
 
 export interface VenueSearchQuery {
   q?: string;
@@ -197,11 +229,80 @@ export interface CreateReviewInput {
   safetyRating?: number;
   /** Minimum 20 characters — enforced by the API and the client. */
   comment?: string;
+  /**
+   * Up to `MAX_REVIEW_PHOTOS` `UploadTicket.publicUrl` values minted for this
+   * user and venue; any other URL → 400 `invalid_photo_url`.
+   */
   photos?: string[];
   visitDate?: string;
 }
 
-/** Email comes from the verified JWT — never from the request body. */
+/** `PATCH /reviews/:id` body (author only). Omitted fields keep their value. */
+export type UpdateReviewInput = Partial<CreateReviewInput>;
+
+/** `GET /users/me/reviews` item: the caller's reviews in every status. */
+export interface MyReview extends Review {
+  venueName: string;
+  venueSlug: string;
+}
+
+export const MAX_REVIEW_PHOTOS = 4;
+
+/** Minimum age for a KidSpot account (year-based: currentYear - birthYear). */
+export const MIN_USER_AGE = 18;
+
+/**
+ * `POST /auth/sync` body (onboarding). Email comes from the verified JWT.
+ * Under 18 → 403 `age_restricted`. 200 → `User` with `onboarded: true`.
+ */
+export interface SyncProfileInput {
+  birthYear: number;
+  displayName?: string;
+  locale?: string;
+  acceptTerms: true;
+  acceptPrivacy: true;
+  /** Omit to record no marketing choice; `false` records an explicit opt-out. */
+  marketingOptIn?: boolean;
+  /** Version of the accepted terms/privacy texts, e.g. "2026-11-01" (max 20 chars). */
+  policyVersion: string;
+}
+
+export type ReviewPhotoContentType = 'image/jpeg' | 'image/png' | 'image/webp';
+
+/** `POST /uploads/review-photo` body. */
+export interface ReviewPhotoUploadInput {
+  venueId: string;
+  contentType: ReviewPhotoContentType;
+}
+
+/**
+ * `POST /uploads/review-photo` 201 response. Upload with
+ * `PUT signedUrl` (header `Content-Type: contentType`, body = file bytes) or
+ * supabase-js `storage.from(bucket).uploadToSignedUrl(path, token, file)`,
+ * then send `publicUrl` in the review's `photos[]`.
+ */
+export interface UploadTicket {
+  bucket: 'review-photos';
+  path: string;
+  signedUrl: string;
+  token: string;
+  publicUrl: string;
+  contentType: ReviewPhotoContentType;
+  /** 5 MB, enforced by the bucket. */
+  maxBytes: number;
+  expiresInSeconds: number;
+}
+
+/** `DELETE /users/me` response. `scheduledFor` is null when there was no profile. */
+export interface DeleteAccountResult {
+  scheduledFor: string | null;
+  authUserDeleted: boolean;
+}
+
+/**
+ * @deprecated Replaced by `SyncProfileInput` (18+ only, no parental consent).
+ * The API now rejects `parentalConsentToken` with 400.
+ */
 export interface AuthSyncInput {
   displayName?: string;
   locale?: string;
