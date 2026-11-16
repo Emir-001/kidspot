@@ -15,15 +15,21 @@ export const MAX_DISPLAY_NAME_LENGTH = 40;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/;
 
 /**
- * Age gate on birth year alone: `currentYear - birthYear >= 18`. The same rule
- * the API applies, so the client refusal and a 403 `age_restricted` agree.
+ * Age gate on birth year alone, worst case (the birthday may not have come yet
+ * this UTC year): `currentYear - birthYear - 1 >= 18`. In 2026, 2007 and
+ * earlier pass and 2008 is refused until 2027. Same rule as the API, so the
+ * client refusal and a 403 `age_restricted` agree.
  */
-export function isOldEnough(birthYear: number, currentYear: number = new Date().getFullYear()): boolean {
-  return currentYear - birthYear >= MIN_ACCOUNT_AGE;
+export function isOldEnough(birthYear: number, currentYear: number = new Date().getUTCFullYear()): boolean {
+  return currentYear - birthYear - 1 >= MIN_ACCOUNT_AGE;
 }
 
-/** Options for the birth-year select, newest first (age 10 … 100). */
-export function birthYearOptions(currentYear: number = new Date().getFullYear()): number[] {
+/**
+ * Options for the birth-year select, newest first (age ~10 … 100). Years below
+ * the age gate stay in the list so an under-18 visitor gets a clear refusal
+ * instead of a select that silently has no matching year.
+ */
+export function birthYearOptions(currentYear: number = new Date().getUTCFullYear()): number[] {
   const years: number[] = [];
   for (let y = currentYear - 10; y >= currentYear - 100; y--) years.push(y);
   return years;

@@ -364,7 +364,7 @@ export const tr = {
     resent: 'Yeni bir bağlantı gönderdik.',
     underageTitle: 'Üzgünüz, KidSpot üyeliği 18 yaş ve üzeri içindir',
     underageBody:
-      'Bu nedenle hesap oluşturamazsınız ve girdiğiniz bilgileri kaydetmedik. Mekanlara üye olmadan göz atmaya devam edebilirsiniz.',
+      'Bu nedenle hesap oluşturamazsınız ve girdiğiniz bilgileri kaydetmedik. Yalnızca doğum yılını sorduğumuz için bu yıl 18 yaşına girenler üyeliği gelecek yıl açabilir. Mekanlara üye olmadan göz atmaya devam edebilirsiniz.',
     underageCta: 'Mekanları keşfet',
     onboardingTitle: 'Son bir adım',
     onboardingLead: 'Hesabınızı tamamlamak için doğum yılınızı ve onaylarınızı alalım.',
@@ -396,6 +396,8 @@ export const tr = {
       rateLimited: 'Çok fazla deneme yapıldı. Lütfen birkaç dakika sonra tekrar deneyin.',
       network: 'Sunucuya ulaşılamadı. İnternet bağlantınızı kontrol edip tekrar deneyin.',
       server: 'Şu anda işleminizi tamamlayamadık. Lütfen birkaç dakika sonra tekrar deneyin.',
+      emailInUse: 'Bu e-posta adresi başka bir KidSpot profiline ait. Farklı bir adresle deneyin ya da bize yazın.',
+      accountDeleted: 'Bu hesap silinmiş. Yeniden üye olmak için farklı bir e-posta adresi kullanın ya da bize yazın.',
     },
   },
   account: {
@@ -511,6 +513,8 @@ export const tr = {
       rateLimited: 'Çok fazla deneme yapıldı. Lütfen birkaç dakika sonra tekrar deneyin.',
       network: 'Sunucuya ulaşılamadı. İnternet bağlantınızı kontrol edip tekrar deneyin.',
       server: 'Şu anda işleminizi tamamlayamadık. Lütfen birkaç dakika sonra tekrar deneyin.',
+      emailInUse: 'Bu e-posta adresi başka bir KidSpot profiline ait.',
+      accountDeleted: 'Bu hesap silinmiş.',
     },
   },
   cookies: {

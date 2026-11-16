@@ -356,7 +356,7 @@ export const en: Dictionary = {
     resent: 'We have sent a new link.',
     underageTitle: 'Sorry, KidSpot accounts are for people aged 18 and over',
     underageBody:
-      'You cannot create an account, and we have not saved the details you entered. You can keep browsing places without an account.',
+      'You cannot create an account, and we have not saved the details you entered. Because we only ask for the year of birth, people turning 18 this year can sign up next year. You can keep browsing places without an account.',
     underageCta: 'Explore places',
     onboardingTitle: 'One last step',
     onboardingLead: 'To finish your account, please confirm your year of birth and agreements.',
@@ -387,6 +387,8 @@ export const en: Dictionary = {
       rateLimited: 'Too many attempts. Please try again in a few minutes.',
       network: 'Could not reach the server. Check your connection and try again.',
       server: 'We could not complete this right now. Please try again in a few minutes.',
+      emailInUse: 'This email address belongs to another KidSpot profile. Try a different address or contact us.',
+      accountDeleted: 'This account has been deleted. Use a different email address to sign up again, or contact us.',
     },
   },
   account: {
@@ -501,6 +503,8 @@ export const en: Dictionary = {
       rateLimited: 'Too many attempts. Please try again in a few minutes.',
       network: 'Could not reach the server. Check your connection and try again.',
       server: 'We could not complete this right now. Please try again in a few minutes.',
+      emailInUse: 'This email address belongs to another KidSpot profile.',
+      accountDeleted: 'This account has been deleted.',
     },
   },
   cookies: {

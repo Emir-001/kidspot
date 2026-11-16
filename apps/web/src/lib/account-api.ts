@@ -13,6 +13,8 @@ export type AccountErrorKind =
   | 'ageRestricted'
   | 'profileIncomplete'
   | 'conflict'
+  | 'emailInUse'
+  | 'accountDeleted'
   | 'notFound'
   | 'invalid'
   | 'rateLimited'
@@ -33,6 +35,8 @@ export class AccountApiError extends Error {
 export function errorKind(status: number, code?: string): AccountErrorKind {
   if (code === 'age_restricted') return 'ageRestricted';
   if (code === 'profile_incomplete') return 'profileIncomplete';
+  if (code === 'email_in_use') return 'emailInUse';
+  if (code === 'account_deleted') return 'accountDeleted';
   if (status === 401) return 'unauthenticated';
   if (status === 409) return 'conflict';
   if (status === 404) return 'notFound';

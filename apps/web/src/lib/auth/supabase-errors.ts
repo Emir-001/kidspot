@@ -6,7 +6,10 @@ export type AuthFormError =
   | 'emailInvalid'
   | 'rateLimited'
   | 'network'
-  | 'server';
+  | 'server'
+  /** From `POST /auth/sync`: another profile owns this email / the profile was deleted. */
+  | 'emailInUse'
+  | 'accountDeleted';
 
 interface AuthErrorLike {
   code?: string;
@@ -33,5 +36,13 @@ export function mapAuthError(error: unknown): AuthFormError {
   if (e.status === 429) return 'rateLimited';
   if (e.name === 'AuthRetryableFetchError' || e.status === 0) return 'network';
   if (e.status === 400 && e.code === undefined) return 'invalidCredentials';
+  return 'server';
+}
+
+/** Message for a failed profile sync / profile load (`AccountErrorKind` from the API). */
+export function syncFailure(reason: string): AuthFormError {
+  if (reason === 'emailInUse' || reason === 'accountDeleted' || reason === 'rateLimited' || reason === 'network') {
+    return reason;
+  }
   return 'server';
 }

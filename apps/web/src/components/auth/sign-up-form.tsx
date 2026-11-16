@@ -18,7 +18,7 @@ import {
   type SignUpErrors,
   type SignUpValues,
 } from '@/lib/auth/signup';
-import { mapAuthError, type AuthFormError } from '@/lib/auth/supabase-errors';
+import { mapAuthError, syncFailure, type AuthFormError } from '@/lib/auth/supabase-errors';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { describedBy, FieldError, focusFirstInvalid, Notice } from '../form-bits';
 import { CheckEmail, UnderageNotice } from './auth-states';
@@ -111,7 +111,7 @@ export function SignUpForm({ locale, next }: { locale: Locale; next: string }) {
         return;
       }
       if (outcome.kind === 'ageRestricted') return setStatus({ kind: 'underage' });
-      return fail(outcome.kind === 'error' && outcome.reason === 'rateLimited' ? 'rateLimited' : 'server');
+      return fail(outcome.kind === 'error' ? syncFailure(outcome.reason) : 'server');
     }
     setStatus({ kind: 'checkEmail', email });
   };

@@ -4,6 +4,7 @@ import { useId, useRef, useState, type FormEvent } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import { getDictionary, type Locale } from '@/i18n';
 import { signOutQuietly, syncProfile } from '@/lib/auth/complete';
+import { syncFailure, type AuthFormError } from '@/lib/auth/supabase-errors';
 import { buildSyncBody, isOldEnough, validateConsents, type ConsentValues, type SignUpErrors } from '@/lib/auth/signup';
 import { focusFirstInvalid, Notice } from '../form-bits';
 import { UnderageNotice } from './auth-states';
@@ -29,6 +30,7 @@ export function OnboardingForm({ locale, onDone }: { locale: Locale; onDone: () 
   const [values, setValues] = useState<ConsentValues>(EMPTY);
   const [errors, setErrors] = useState<SignUpErrors>({});
   const [status, setStatus] = useState<'idle' | 'saving' | 'underage' | 'error'>('idle');
+  const [failure, setFailure] = useState<AuthFormError>('server');
 
   const update = <K extends keyof ConsentValues>(key: K, value: ConsentValues[K]) => {
     setValues((prev) => ({ ...prev, [key]: value }));
@@ -55,6 +57,7 @@ export function OnboardingForm({ locale, onDone }: { locale: Locale; onDone: () 
       if (outcome.kind !== 'ageRestricted') await signOutQuietly();
       return setStatus('underage');
     }
+    setFailure(outcome.kind === 'error' ? syncFailure(outcome.reason) : 'server');
     setStatus('error');
     requestAnimationFrame(() => alertRef.current?.focus());
   };
@@ -71,7 +74,7 @@ export function OnboardingForm({ locale, onDone }: { locale: Locale; onDone: () 
       </div>
       {status === 'error' && (
         <Notice tone="error" focusRef={alertRef}>
-          {t.errors.server}
+          {t.errors[failure]}
         </Notice>
       )}
       <ConsentFields idPrefix={id} locale={locale} values={values} errors={errors} onChange={update} />

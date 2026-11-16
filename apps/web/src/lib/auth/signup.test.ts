@@ -23,15 +23,16 @@ const VALID: SignUpValues = {
   marketingOptIn: false,
 };
 
-describe('isOldEnough (18+, birth year only)', () => {
-  it('accepts someone turning 18 this year and older', () => {
-    expect(isOldEnough(2008, 2026)).toBe(true);
+describe('isOldEnough (18+, birth year only, worst case like the API)', () => {
+  it('accepts birth years that are certainly 18+ (2007 and earlier in 2026)', () => {
+    expect(isOldEnough(2007, 2026)).toBe(true);
     expect(isOldEnough(1950, 2026)).toBe(true);
   });
 
-  it('refuses anyone younger than 18 this year', () => {
-    expect(isOldEnough(2009, 2026)).toBe(false);
+  it('refuses a year whose holders may still be 17 (2008 in 2026) and younger', () => {
+    expect(isOldEnough(2008, 2026)).toBe(false);
     expect(isOldEnough(2016, 2026)).toBe(false);
+    expect(isOldEnough(2008, 2027)).toBe(true);
   });
 });
 

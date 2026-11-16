@@ -98,7 +98,8 @@ export default function PrivacyPage() {
       <h3>18 yaş sınırı</h3>
       <p>
         KidSpot üyeliği yalnızca 18 yaş ve üzeri kişiler içindir. Kayıt sırasında seçtiğiniz doğum yılı 18 yaşından
-        küçük olduğunuzu gösteriyorsa hesap oluşturulmaz ve girdiğiniz bilgiler saklanmaz. E-postasını onayladıktan
+        küçük olduğunuzu gösteriyorsa hesap oluşturulmaz ve girdiğiniz bilgiler saklanmaz. Tam doğum tarihinizi
+        sormadığımız için temkinli davranırız: bu yıl 18 yaşına girecek olanlar üyeliği gelecek yıl açabilir. E-postasını onayladıktan
         sonra yaş sınırına takılan bir hesap ise profil verileriyle birlikte derhal silinir.
       </p>
       <h3>Hesabınız üzerindeki kontrolünüz</h3>

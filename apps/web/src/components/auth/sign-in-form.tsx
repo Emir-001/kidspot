@@ -9,7 +9,7 @@ import { routes } from '@/i18n/routes';
 import { completeAuth } from '@/lib/auth/complete';
 import { withNext } from '@/lib/auth/next-path';
 import { validateEmail } from '@/lib/auth/signup';
-import { mapAuthError, type AuthFormError } from '@/lib/auth/supabase-errors';
+import { mapAuthError, syncFailure, type AuthFormError } from '@/lib/auth/supabase-errors';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { describedBy, FieldError, focusFirstInvalid, Notice } from '../form-bits';
 import { CheckEmail, UnderageNotice } from './auth-states';
@@ -91,7 +91,7 @@ export function SignInForm({ locale, next }: { locale: Locale; next: string }) {
     if (outcome.kind === 'ready') return done();
     if (outcome.kind === 'onboarding') return setStatus({ kind: 'onboarding' });
     if (outcome.kind === 'ageRestricted') return setStatus({ kind: 'underage' });
-    if (outcome.kind === 'error') return fail(outcome.reason === 'network' ? 'network' : 'server');
+    if (outcome.kind === 'error') return fail(syncFailure(outcome.reason));
     fail('server');
   };
 
