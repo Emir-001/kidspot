@@ -1,0 +1,82 @@
+# KidSpot — Eksikler ve Yapılacaklar (17 Kasım 2026 taraması)
+
+İki keşif ajanı (API/altyapı ve web/mobil) salt-okunur tarama yaptı; yüksek öncelikli bulgular elle doğrulandı. Yol haritası: `../web.md`.
+
+## 🔴 Yüksek öncelik (yayına çıkmadan önce şart)
+
+### Yasal ve güvenlik
+- [ ] **Bekleyen (pending) mekanlar detay sayfasından okunabiliyor** — onaylanmamış içerik public görünüyor. `services/api/src/modules/venues/venues.service.ts:273`
+- [ ] **Seed'in prod'da çalışmasını engelleyen koruma yok** — test kullanıcıları ve `owner@kidspot.dev` canlıya yazılabilir. `services/api/src/database/seed.ts`
+- [ ] **30 günlük kalıcı silme (purge) işi yok** — `deletion_requests` yalnızca yazılıyor, okuyan yok (KVKK/GDPR madde 17). `services/api/src/modules/users/users.service.ts:112-153`
+- [ ] **Moderasyon/admin uçları yok** — `reports` tablosu hiç okunmuyor; `pending` yorumlar ve mekanlar için onay/ret yolu yok; rol atama yolu yok.
+- [ ] **Fotoğraf moderasyonu yok** — yorum fotoğrafları doğrudan public bucket'a gidiyor; çocuk yüzü tespiti/bulanıklaştırma ve fotoğraf şikâyeti yok (yol haritası §14 #7). `supabase/migrations/20261112000000_review_photos_bucket.sql`
+- [x] **Web'de güvenlik başlıkları yok** — CSP, HSTS (yalnızca prod), X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy `apps/web/next.config.ts` içinde eklendi. Not: sayfalar statik olduğundan nonce yok; `script-src` `'unsafe-inline'` içeriyor (gerekçe config'de yorumlu).
+- [ ] **Yaş politikası ile yol haritası çelişiyor** — kod 18+ yalnızca yetişkin; yol haritası §14 ebeveyn onayı akışı istiyor. Karar verilip yol haritası/gizlilik metni ona göre güncellenmeli.
+
+### Altyapı
+- [ ] **CI yok** — `.github/` klasörü yok; lint/test/build hiçbir yerde otomatik çalışmıyor.
+- [ ] **API için Dockerfile / deploy tanımı yok** — yalnızca bağımlılık compose'u var.
+
+### Ürün (MVP kapsamı)
+- [ ] **Şifremi unuttum / şifre sıfırlama yok.** `apps/web/src/components/auth/sign-in-form.tsx`
+- [ ] **Google ve Apple ile giriş kapalı** — iOS mağazası için Apple Sign-In zorunlu. `supabase/config.toml:334,342`
+- [ ] **Mobil uygulama MVP'nin çok gerisinde** — yalnızca liste ekranı var; harita, filtre, detay, giriş, yorum, push yok. Model güncel API'ye uymuyor (`slug`, `district`, `categoryRatings`, `ageFrom/ageTo` yok). `apps/mobile/lib/`
+- [ ] **Android applicationId ve release imzası şablon.** `apps/mobile/android/app/build.gradle.kts:18,30`
+
+## 🟠 Orta öncelik
+
+### API
+- [ ] `trust proxy` ayarı yok — reverse proxy arkasında tüm istemciler tek IP sayılır, rate limit bozulur. `services/api/src/main.ts`
+- [ ] Rate limit sayaçları bellekte — birden fazla instance'ta çalışmaz; Redis'e taşınmalı. `services/api/src/common/rate-limits.ts`
+- [ ] Redis ve Meilisearch container'ları açılıyor ama API kullanmıyor; `.env.example`'daki REDIS_URL/MEILI_* okunmuyor.
+- [ ] Yorum silinince fotoğrafları storage'da kalıyor (yetim dosya). `reviews.service.ts:303`
+- [ ] JWT `iss` (issuer) doğrulanmıyor. `supabase-jwt.service.ts:94`
+- [ ] `DEV_AUTH_BYPASS` yalnızca `NODE_ENV !== 'production'` ile korunuyor; prod'da NODE_ENV unutulursa kimlik taklidi açık kalır. `jwt-auth.guard.ts:23`
+- [ ] DB SSL doğrulaması kapalı (`rejectUnauthorized:false`). `database.service.ts:23`
+- [ ] Mekan düzenleme sonrası yeniden moderasyon yok; her onboarded kullanıcı mekan oluşturabiliyor (spam riski).
+- [ ] Aynı kullanıcı aynı yorumu tekrar tekrar bildirebiliyor (unique kısıt yok).
+- [ ] Env doğrulama şeması yok (yalnızca DATABASE_URL kontrol ediliyor).
+- [ ] Yapılandırılmış log, istek logu, metrik yok; Sentry yok.
+- [ ] İki ayrı migration kaynağı (`services/api/.../migrations` ve `supabase/migrations`) — şema kayması riski, CI'da migration kontrolü yok.
+- [ ] E-posta servisi yok (Resend planlanmıştı) — bildirim/moderasyon e-postaları gönderilemiyor.
+- [ ] Push bildirimi (FCM) yok — MVP madde 8.
+- [ ] Mekan sahibi için onay/yayınlama akışı yok — `POST /venues` `pending` oluşturuyor ama hiçbir yol `published` yapmıyor.
+
+### Web
+- [x] İngilizce yasal sayfalar yok (gizlilik/koşullar yalnızca TR). `/en/privacy` ve `/en/terms` eklendi (taslak; hukukçu gözden geçirmeli).
+- [ ] Analytics yok (PostHog/Mixpanel) — GO/NO-GO kararı için funnel ölçümü gerekiyor.
+- [ ] Hata izleme yok (yalnızca `console.error`).
+- [x] `global-error.tsx` yok — root layout hataları için sayfa yok.
+- [x] Görseller `unoptimized` — Next image optimizasyonu kapalı. `venue-card.tsx:47` ve 3 yerde daha (yorum formundaki blob: önizleme düz `<img>` kaldı).
+- [x] Bekleme listesi formunda honeypot/captcha yok (yalnızca API rate limit). Honeypot + 2 sn minimum doldurma süresi eklendi; captcha yok.
+- [x] Sitemap: build sırasında API düşükse yalnızca statik URL'ler kalıyor. Çalışan süreçte son başarılı API sonucu saklanıyor; API kapalıyken soğuk build hâlâ yalnızca statik URL üretir (ISR sonraki yenilemede düzeltir).
+- [x] Geçici kod: eski API için `legacyAge` yeniden deneme mantığı kaldırılmalı. `apps/web/src/lib/data.ts:50-58`
+- [ ] Erişilebilirlik: haritanın klavye alternatifi ve statik sayfalar WCAG AA için denetlenmedi.
+- [ ] Mekan sayfalarına özel OG görseli yok.
+
+### Testler
+- [ ] Web: `sign-in-form`, `auth-callback`, `proxy.ts`, `account-view`, `venue-reviews`, `review-form`, `normalize`, `opening-hours`, `ratings`, `geo`, `seo`, `cookie-consent` testsiz.
+- [ ] API: tüm controller'lar, `search.service`, `uploads.service`, `database.service` (transaction rollback), `http-exception.filter` testsiz; Jest e2e yok (yalnızca manuel `scripts/e2e-auth-review.mjs`).
+- [ ] Mobil: tek test dosyası var.
+
+## 🟢 Düşük öncelik / sonraki fazlar
+- [ ] Favoriler ve listeler, etkinlik takvimi (Phase 2)
+- [ ] Mekan sahibi portalı arayüzü (Phase 3; API uçları hazır)
+- [ ] Admin/moderasyon arayüzü (web) — API uçları yapıldıktan sonra
+- [ ] Arama auto-complete, Meilisearch indexer
+- [ ] Stripe / ödeme (Phase 3)
+- [ ] OpenAPI/Swagger dokümantasyonu
+- [ ] PWA manifest, apple-touch-icon
+- [ ] Health check'in Redis/Meili'yi de kontrol etmesi
+- [ ] Kendi yorumunu "faydalı" işaretleme engeli
+- [ ] Mobil: kullanılmayan bağımlılıklar (go_router, riverpod, supabase_flutter…), i18n, fiyat etiketi ham enum ("medium"), minSdk 28
+- [ ] Web: Türkçe sayfada "London'da" yerine "Londra'da"
+- [ ] Yasal metinlerin hukukçu tarafından gözden geçirilmesi (`[Şirket Unvanı]` alanları boş)
+
+## Önerilen sıra
+1. **Güvenlik kapanışları** (1 gün): pending mekan görünürlüğü, seed prod koruması, trust proxy, DEV_AUTH_BYPASS sertleştirme, web güvenlik başlıkları, yorum silmede foto temizliği.
+2. **CI + Dockerfile** (1 gün): GitHub Actions'ta lint/test/build; API container'ı.
+3. **Moderasyon ve purge** (2–3 gün): admin uçları (yorum/mekan/rapor onay-ret), zamanlanmış purge işi, fotoğraf moderasyon kuyruğu.
+4. **Giriş tamamlama** (1–2 gün): şifre sıfırlama, Google/Apple (bulut Supabase projesi gerekir).
+5. **Analytics + Sentry** (yarım gün) → yayına al ve bekleme listesi toplamaya başla.
+6. **Mobil MVP** (2–3 hafta): harita, filtre, detay, giriş, yorum, push.

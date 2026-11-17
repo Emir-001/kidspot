@@ -357,7 +357,7 @@ function ReviewCard({
           {review.photos.map((url, index) => (
             <li key={url} className="relative h-20 w-20 overflow-hidden rounded-lg border border-line bg-surface-muted">
               <a href={url} target="_blank" rel="noopener noreferrer" className="block h-full w-full">
-                <Image src={url} alt={t.reviewForm.reviewPhotoAlt(index + 1)} fill sizes="5rem" className="object-cover" unoptimized />
+                <Image src={url} alt={t.reviewForm.reviewPhotoAlt(index + 1)} fill sizes="5rem" className="object-cover" />
                 <span className="sr-only"> {t.common.externalLinkHint}</span>
               </a>
             </li>

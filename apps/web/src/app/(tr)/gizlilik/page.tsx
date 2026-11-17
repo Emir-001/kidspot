@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { LegalPage } from '@/components/legal-page';
+import { routes } from '@/i18n/routes';
 import { pageMetadata } from '@/lib/seo';
 
 export const metadata: Metadata = pageMetadata({
@@ -8,6 +9,7 @@ export const metadata: Metadata = pageMetadata({
   description:
     'KidSpot hangi kişisel verileri, hangi amaçla ve hangi hukuki sebeple işler; haklarınız nelerdir ve çerezleri nasıl kullanırız.',
   path: '/gizlilik',
+  alternates: { en: routes('en').privacy },
 });
 
 const SECTIONS = [

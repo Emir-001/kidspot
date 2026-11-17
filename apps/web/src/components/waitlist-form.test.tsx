@@ -5,11 +5,12 @@ import { WaitlistForm } from './waitlist-form';
 
 const cities = [{ slug: 'istanbul', name: 'Istanbul' }];
 
-function setup(submit = vi.fn().mockResolvedValue({ ok: true, alreadyRegistered: false })) {
+function setup(submit = vi.fn().mockResolvedValue({ ok: true, alreadyRegistered: false }), minFillMs = 0) {
   const user = userEvent.setup();
-  render(<WaitlistForm cities={cities} submit={submit} />);
+  const { container } = render(<WaitlistForm cities={cities} submit={submit} minFillMs={minFillMs} />);
   return {
     user,
+    container,
     submit,
     email: screen.getByLabelText('E-posta adresiniz'),
     consent: screen.getByRole('checkbox'),
@@ -84,5 +85,29 @@ describe('<WaitlistForm />', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Sunucuya ulaşılamadı');
     expect(screen.getByLabelText('E-posta adresiniz')).toHaveValue('ebeveyn@ornek.com');
     expect(screen.getByRole('button', { name: 'Listeye katıl' })).toBeEnabled();
+  });
+
+  it('fakes success without calling the API when the honeypot is filled', async () => {
+    const { user, container, submit, email, consent, button } = setup();
+    const trap = container.querySelector<HTMLInputElement>('input[name="website"]')!;
+    expect(trap).toHaveAttribute('tabindex', '-1');
+    expect(trap.closest('[aria-hidden="true"]')).not.toBeNull();
+    await user.type(email, 'bot@spam.com');
+    await user.click(consent);
+    await user.type(trap, 'http://spam.example');
+    await user.click(button);
+
+    expect(submit).not.toHaveBeenCalled();
+    expect(await screen.findByRole('status')).toHaveTextContent('Listeye eklendiniz');
+  });
+
+  it('fakes success without calling the API when submitted faster than the minimum fill time', async () => {
+    const { user, submit, email, consent, button } = setup(undefined, 60_000);
+    await user.type(email, 'fast@bot.com');
+    await user.click(consent);
+    await user.click(button);
+
+    expect(submit).not.toHaveBeenCalled();
+    expect(await screen.findByRole('status')).toBeInTheDocument();
   });
 });

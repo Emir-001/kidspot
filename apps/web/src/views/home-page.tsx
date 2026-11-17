@@ -194,7 +194,7 @@ export async function HomePage({ locale }: { locale: Locale }) {
         </ul>
         <p className="mt-6 text-sm text-ink-muted">
           {h.privacyPrefix}{' '}
-          <Link href={r.privacy} hrefLang="tr" className="link">
+          <Link href={r.privacy} hrefLang={locale} className="link">
             {h.privacyLink}
           </Link>
           {h.privacySuffix}

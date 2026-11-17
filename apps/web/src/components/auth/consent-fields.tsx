@@ -27,7 +27,7 @@ export function ConsentFields({ idPrefix, locale, values, errors, onChange }: Co
   const id = (name: string) => `${idPrefix}-${name}`;
 
   const legalLink = (href: string, text: string) => (
-    <Link href={href} hrefLang="tr" className="link" target="_blank" rel="noopener">
+    <Link href={href} hrefLang={locale} className="link" target="_blank" rel="noopener">
       {text}
       <span className="sr-only"> {t.common.externalLinkHint}</span>
     </Link>
@@ -131,7 +131,7 @@ export function ConsentFields({ idPrefix, locale, values, errors, onChange }: Co
           'acceptPrivacy',
           <>
             {a.privacy.before}
-            {legalLink(`${r.privacy}#uyelik`, a.privacy.link)}
+            {legalLink(`${r.privacy}#${r.privacyAnchors.membership}`, a.privacy.link)}
             {a.privacy.after}
           </>,
           true,

@@ -196,7 +196,6 @@ export async function VenuePage({ locale, slug }: { locale: Locale; slug: string
                   sizes={index === 0 ? '(min-width: 640px) 50vw, 100vw' : '(min-width: 640px) 25vw, 50vw'}
                   className="object-cover"
                   priority={index === 0}
-                  unoptimized
                 />
               </li>
             ))}

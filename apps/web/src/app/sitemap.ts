@@ -29,22 +29,39 @@ function entries(
 /**
  * Only indexable URLs, in Turkish and English: static pages plus city,
  * city+type and venue pages that have real (API) content. Sample data is never
- * submitted to search engines. Legal pages exist in Turkish only.
+ * submitted to search engines.
  */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const staticEntries = [
     ...entries((l) => routes(l).home, 1, 'weekly'),
     ...entries((l) => routes(l).explore, 0.8, 'daily'),
-    ...entries(() => routes('tr').privacy, 0.2, 'yearly', ['tr']),
-    ...entries(() => routes('tr').terms, 0.2, 'yearly', ['tr']),
+    ...entries((l) => routes(l).privacy, 0.2, 'yearly'),
+    ...entries((l) => routes(l).terms, 0.2, 'yearly'),
   ];
 
   const [{ data: cities, source: citySource }, { data: venues, source: venueSource }] = await Promise.all([
     getCities(),
     getAllVenuesForSitemap(),
   ]);
-  if (citySource === 'fallback' || venueSource === 'fallback') return staticEntries;
+  // Decision: sample-data city/type/venue pages are `noindex`, so listing them
+  // would be wrong. Instead, when the API is down, re-use the last successful
+  // snapshot from this server process; only a cold start with the API down
+  // (e.g. a build) yields static URLs alone, and ISR (`revalidate`) replaces
+  // that on the first regeneration after the API is back.
+  if (citySource === 'fallback' || venueSource === 'fallback') {
+    return lastGood ? [...staticEntries, ...lastGood] : staticEntries;
+  }
+  const dynamicEntries = buildDynamicEntries(cities, venues);
+  lastGood = dynamicEntries;
+  return [...staticEntries, ...dynamicEntries];
+}
 
+let lastGood: MetadataRoute.Sitemap | null = null;
+
+function buildDynamicEntries(
+  cities: Awaited<ReturnType<typeof getCities>>['data'],
+  venues: Awaited<ReturnType<typeof getAllVenuesForSitemap>>['data'],
+): MetadataRoute.Sitemap {
   const cityEntries = cities
     .filter((c) => c.venueCount > 0)
     .flatMap((c) => entries((l) => routes(l).city(c.slug), 0.9, 'weekly'));
@@ -61,5 +78,5 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   });
   const venueEntries = venues.flatMap((v) => entries((l) => routes(l).venue(v.slug), 0.6, 'weekly'));
 
-  return [...staticEntries, ...cityEntries, ...comboEntries, ...venueEntries];
+  return [...cityEntries, ...comboEntries, ...venueEntries];
 }

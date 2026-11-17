@@ -67,12 +67,12 @@ export async function SiteFooter({ locale = defaultLocale }: { locale?: Locale }
           </h2>
           <ul className="mt-3 space-y-1">
             <li>
-              <Link href={r.privacy} hrefLang="tr" className={linkClass}>
+              <Link href={r.privacy} hrefLang={locale} className={linkClass}>
                 {t.footer.privacy}
               </Link>
             </li>
             <li>
-              <Link href={r.terms} hrefLang="tr" className={linkClass}>
+              <Link href={r.terms} hrefLang={locale} className={linkClass}>
                 {t.footer.terms}
               </Link>
             </li>

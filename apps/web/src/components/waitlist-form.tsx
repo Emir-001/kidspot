@@ -1,12 +1,14 @@
 'use client';
 
 import Link from 'next/link';
-import { useId, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { CircleAlert, CircleCheck, LoaderCircle } from 'lucide-react';
 import { getDictionary, type Locale, defaultLocale } from '@/i18n';
 import { routes } from '@/i18n/routes';
 import {
+  MIN_FILL_MS,
   hasErrors,
+  isLikelyBot,
   submitWaitlist,
   validateWaitlist,
   type WaitlistErrors,
@@ -18,17 +20,25 @@ interface WaitlistFormProps {
   locale?: Locale;
   /** Injected in tests; defaults to the real API call. */
   submit?: typeof submitWaitlist;
+  /** Minimum time before a submit counts as human; overridden in tests. */
+  minFillMs?: number;
 }
 
 type Status = { kind: 'idle' } | { kind: 'submitting' } | { kind: 'done'; result: WaitlistResult };
 
-export function WaitlistForm({ cities, locale = defaultLocale, submit = submitWaitlist }: WaitlistFormProps) {
+export function WaitlistForm({ cities, locale = defaultLocale, submit = submitWaitlist, minFillMs = MIN_FILL_MS }: WaitlistFormProps) {
   const t = getDictionary(locale).waitlist;
   const id = useId();
   const emailRef = useRef<HTMLInputElement>(null);
   const consentRef = useRef<HTMLInputElement>(null);
   const statusRef = useRef<HTMLDivElement>(null);
 
+  const shownAt = useRef(0);
+  useEffect(() => {
+    shownAt.current = Date.now();
+  }, []);
+
+  const [honeypot, setHoneypot] = useState('');
   const [email, setEmail] = useState('');
   const [city, setCity] = useState('');
   const [consent, setConsent] = useState(false);
@@ -43,6 +53,13 @@ export function WaitlistForm({ cities, locale = defaultLocale, submit = submitWa
     setErrors(nextErrors);
     if (hasErrors(nextErrors)) {
       (nextErrors.email ? emailRef : consentRef).current?.focus();
+      return;
+    }
+
+    // Bots get a fake success so they learn nothing; the API is never called.
+    if (isLikelyBot({ honeypot, elapsedMs: Date.now() - shownAt.current }, minFillMs)) {
+      setStatus({ kind: 'done', result: { ok: true, alreadyRegistered: false } });
+      requestAnimationFrame(() => statusRef.current?.focus());
       return;
     }
 
@@ -88,6 +105,20 @@ export function WaitlistForm({ cities, locale = defaultLocale, submit = submitWa
           <span>{t.errors[failure]}</span>
         </div>
       )}
+
+      {/* Honeypot: invisible and unreachable for people and assistive tech; bots tend to fill every input. */}
+      <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
+        <label htmlFor={`${id}-website`}>Website</label>
+        <input
+          id={`${id}-website`}
+          name="website"
+          type="text"
+          tabIndex={-1}
+          autoComplete="off"
+          value={honeypot}
+          onChange={(e) => setHoneypot(e.target.value)}
+        />
+      </div>
 
       <div>
         <label htmlFor={`${id}-email`} className="field-label">
@@ -164,7 +195,7 @@ export function WaitlistForm({ cities, locale = defaultLocale, submit = submitWa
             {t.consentLabel}{' '}
             <span className="text-ink-muted">
               {t.consentPolicyPrefix}{' '}
-              <Link href={`${routes(locale).privacy}#erken-erisim`} hrefLang="tr" className="link">
+              <Link href={`${routes(locale).privacy}#${routes(locale).privacyAnchors.earlyAccess}`} hrefLang={locale} className="link">
                 {t.consentPolicyLink}
               </Link>
               .

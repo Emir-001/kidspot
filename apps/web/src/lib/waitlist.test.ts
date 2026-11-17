@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { buildWaitlistRequest, submitWaitlist, validateWaitlist } from './waitlist';
+import { MIN_FILL_MS, buildWaitlistRequest, isLikelyBot, submitWaitlist, validateWaitlist } from './waitlist';
 
 describe('validateWaitlist', () => {
   it('accepts a valid email with consent', () => {
@@ -68,5 +68,23 @@ describe('submitWaitlist', () => {
   it('maps network failures', async () => {
     const fetchMock = vi.fn().mockRejectedValue(new TypeError('Failed to fetch'));
     expect(await submitWaitlist(values, 'tr', fetchMock)).toEqual({ ok: false, reason: 'network' });
+  });
+});
+
+describe('isLikelyBot', () => {
+  it('lets a human pass: empty honeypot and enough time', () => {
+    expect(isLikelyBot({ honeypot: '', elapsedMs: MIN_FILL_MS })).toBe(false);
+  });
+
+  it('flags a filled honeypot', () => {
+    expect(isLikelyBot({ honeypot: 'http://spam', elapsedMs: 60_000 })).toBe(true);
+  });
+
+  it('flags a submit faster than the minimum fill time', () => {
+    expect(isLikelyBot({ honeypot: '', elapsedMs: MIN_FILL_MS - 1 })).toBe(true);
+  });
+
+  it('honours a custom minimum', () => {
+    expect(isLikelyBot({ honeypot: '', elapsedMs: 10 }, 0)).toBe(false);
   });
 });

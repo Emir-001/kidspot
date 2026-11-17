@@ -56,27 +56,25 @@ describe('data layer fallback', () => {
     expect(data.items[0]).toMatchObject({ slug: 'api-mekan', citySlug: 'istanbul', district: null });
   });
 
-  it('retries with the legacy single age when the API rejects ageFrom/ageTo', async () => {
+  it('sends the age band as ageFrom/ageTo in a single request, without a legacy retry', async () => {
     const empty = { items: [], page: 1, limit: 24, total: 0, hasMore: false };
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(
-        Response.json(
-          { statusCode: 400, message: ['property ageFrom should not exist', 'property ageTo should not exist'] },
-          { status: 400 },
-        ),
-      )
-      .mockResolvedValueOnce(Response.json(empty));
+    const fetchMock = vi.fn().mockResolvedValue(Response.json(empty));
     vi.stubGlobal('fetch', fetchMock);
     const { source } = await getVenueList({ age: '3-5' });
     expect(source).toBe('api');
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    const first = new URL(fetchMock.mock.calls[0][0] as string);
-    const second = new URL(fetchMock.mock.calls[1][0] as string);
-    expect(first.searchParams.get('ageFrom')).toBe('3');
-    expect(first.searchParams.get('ageTo')).toBe('5');
-    expect(second.searchParams.get('age')).toBe('4');
-    expect(second.searchParams.has('ageFrom')).toBe(false);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const url = new URL(fetchMock.mock.calls[0][0] as string);
+    expect(url.searchParams.get('ageFrom')).toBe('3');
+    expect(url.searchParams.get('ageTo')).toBe('5');
+    expect(url.searchParams.has('age')).toBe(false);
+  });
+
+  it('falls back to sample data on a 400 instead of retrying', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(Response.json({ statusCode: 400 }, { status: 400 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const { source } = await getVenueList({ age: '3-5' });
+    expect(source).toBe('fallback');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it('falls back to a sample venue when the API does not know the slug', async () => {

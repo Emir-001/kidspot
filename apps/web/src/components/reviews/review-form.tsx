@@ -269,14 +269,19 @@ export function ReviewForm({ locale, venueId, existing, onSubmitted, onConflict,
           <ul className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4" aria-labelledby={fid('photos-label')}>
             {photos.map((photo, index) => (
               <li key={photo.kind === 'new' ? photo.preview : photo.url} className="relative aspect-square overflow-hidden rounded-xl border border-line bg-surface-muted">
-                <Image
-                  src={photo.kind === 'new' ? photo.preview : photo.url}
-                  alt={f.photoPreviewAlt(index + 1)}
-                  fill
-                  sizes="(min-width: 640px) 10rem, 45vw"
-                  className="object-cover"
-                  unoptimized
-                />
+                {photo.kind === 'new' ? (
+                  // blob: object URL of a local file; the Next image optimizer cannot fetch it.
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={photo.preview} alt={f.photoPreviewAlt(index + 1)} className="h-full w-full object-cover" />
+                ) : (
+                  <Image
+                    src={photo.url}
+                    alt={f.photoPreviewAlt(index + 1)}
+                    fill
+                    sizes="(min-width: 640px) 10rem, 45vw"
+                    className="object-cover"
+                  />
+                )}
                 <button
                   type="button"
                   className="absolute right-1 top-1 grid h-11 w-11 place-items-center rounded-full"

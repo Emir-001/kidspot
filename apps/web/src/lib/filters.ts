@@ -8,8 +8,7 @@
  * API keys follow the backend contract:
  *   GET /venues?city=istanbul&venueType=museum&ageFrom=3&ageTo=5&openNow=true&priceRange=free&q=…
  *       &lat=41.043&lng=29.009&radiusMeters=5000&page=2&limit=24
- * Age bands are sent as a range (overlap match). Older API builds only know a
- * single `age`; `legacyAge` sends the band's representative age instead.
+ * Age bands are sent as a range (overlap match).
  */
 import { defaultLocale, type Locale } from '@/i18n/config';
 import { routes } from '@/i18n/routes';
@@ -144,28 +143,15 @@ export function exploreHref(filters: VenueFilters = {}, locale: Locale = default
   return qs ? `${base}?${qs}` : base;
 }
 
-export interface ApiParamOptions {
-  /** Send `age` (representative age) instead of `ageFrom`/`ageTo`, for older API builds. */
-  legacyAge?: boolean;
-}
-
 /** Filters → query for `GET /venues`. */
-export function filtersToApiParams(
-  filters: VenueFilters,
-  limit = PAGE_SIZE,
-  { legacyAge = false }: ApiParamOptions = {},
-): URLSearchParams {
+export function filtersToApiParams(filters: VenueFilters, limit = PAGE_SIZE): URLSearchParams {
   const params = new URLSearchParams();
   if (filters.city) params.set('city', filters.city);
   if (filters.venueType) params.set('venueType', filters.venueType);
   if (filters.age) {
     const band = AGE_RANGES[filters.age];
-    if (legacyAge) {
-      params.set('age', String(band.age));
-    } else {
-      params.set('ageFrom', String(band.min));
-      params.set('ageTo', String(band.max));
-    }
+    params.set('ageFrom', String(band.min));
+    params.set('ageTo', String(band.max));
   }
   if (filters.openNow) params.set('openNow', 'true');
   if (filters.priceRange) params.set('priceRange', filters.priceRange);

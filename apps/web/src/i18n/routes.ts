@@ -5,7 +5,7 @@
  *   tr: /  /kesfet  /mekan/{slug}  /{city}  /{city}/{tr-type-slug}
  *   en: /en  /en/explore  /en/venue/{slug}  /en/{city}  /en/{city}/{en-type-slug}
  *
- * Legal pages exist in Turkish only; both locales link to them.
+ * Legal pages (privacy, terms) exist in both languages with localised slugs.
  */
 import { seoSlugForVenueType, venueTypeFromSeoSlug, type SeoVenueType } from '@/lib/venue-meta';
 import { defaultLocale, type Locale } from './config';
@@ -18,6 +18,10 @@ interface LocaleRouteConfig {
   anchors: { cities: string; earlyAccess: string };
   /** Account pages (not indexed). */
   pages: { signIn: string; signUp: string; account: string };
+  /** Privacy policy / terms of use path segments. */
+  legal: { privacy: string; terms: string };
+  /** Section ids inside the privacy policy that other pages deep-link to. */
+  privacyAnchors: { membership: string; earlyAccess: string; cookies: string };
 }
 
 const CONFIG: Record<Locale, LocaleRouteConfig> = {
@@ -27,6 +31,8 @@ const CONFIG: Record<Locale, LocaleRouteConfig> = {
     venueSegment: 'mekan',
     anchors: { cities: 'sehirler', earlyAccess: 'erken-erisim' },
     pages: { signIn: 'giris', signUp: 'kayit', account: 'hesap' },
+    legal: { privacy: 'gizlilik', terms: 'kullanim-kosullari' },
+    privacyAnchors: { membership: 'uyelik', earlyAccess: 'erken-erisim', cookies: 'cerezler' },
   },
   en: {
     prefix: '/en',
@@ -34,10 +40,10 @@ const CONFIG: Record<Locale, LocaleRouteConfig> = {
     venueSegment: 'venue',
     anchors: { cities: 'cities', earlyAccess: 'early-access' },
     pages: { signIn: 'sign-in', signUp: 'sign-up', account: 'account' },
+    legal: { privacy: 'privacy', terms: 'terms' },
+    privacyAnchors: { membership: 'account-data', earlyAccess: 'early-access', cookies: 'cookies' },
   },
 };
-
-const TR_ONLY_PAGES = new Set(['/gizlilik', '/kullanim-kosullari']);
 
 export interface LocaleRoutes {
   home: string;
@@ -47,6 +53,7 @@ export interface LocaleRoutes {
   cityType: (citySlug: string, type: SeoVenueType) => string;
   privacy: string;
   terms: string;
+  privacyAnchors: LocaleRouteConfig['privacyAnchors'];
   /** `#id` targets on the home page. */
   anchors: LocaleRouteConfig['anchors'];
   citiesSection: string;
@@ -59,7 +66,7 @@ export interface LocaleRoutes {
 }
 
 function build(locale: Locale): LocaleRoutes {
-  const { prefix, exploreSegment, venueSegment, anchors, pages } = CONFIG[locale];
+  const { prefix, exploreSegment, venueSegment, anchors, pages, legal, privacyAnchors } = CONFIG[locale];
   const home = prefix || '/';
   const homeAnchor = (id: string) => `${home}#${id}`;
   return {
@@ -68,8 +75,9 @@ function build(locale: Locale): LocaleRoutes {
     venue: (slug) => `${prefix}/${venueSegment}/${slug}`,
     city: (citySlug) => `${prefix}/${citySlug}`,
     cityType: (citySlug, type) => `${prefix}/${citySlug}/${seoSlugForVenueType(type, locale)}`,
-    privacy: '/gizlilik',
-    terms: '/kullanim-kosullari',
+    privacy: `${prefix}/${legal.privacy}`,
+    terms: `${prefix}/${legal.terms}`,
+    privacyAnchors,
     anchors,
     citiesSection: homeAnchor(anchors.cities),
     earlyAccessSection: homeAnchor(anchors.earlyAccess),
@@ -100,7 +108,6 @@ export function switchLocalePath(pathname: string, target: Locale): string {
   const to = ROUTES[target];
   if (source === target) return pathname;
   const rest = source === 'en' ? pathname.slice(3) || '/' : pathname;
-  if (TR_ONLY_PAGES.has(rest)) return to.home;
 
   const from = CONFIG[source];
   const segments = rest.split('/').filter(Boolean).map(decodeURIComponent);
@@ -110,6 +117,8 @@ export function switchLocalePath(pathname: string, target: Locale): string {
     (key) => segments.length === 1 && segments[0] === from.pages[key],
   );
   if (page) return to[page];
+  if (segments.length === 1 && segments[0] === from.legal.privacy) return to.privacy;
+  if (segments.length === 1 && segments[0] === from.legal.terms) return to.terms;
   if (segments.length === 2 && segments[0] === 'auth' && segments[1] === 'callback') return to.authCallback;
   if (segments.length === 2 && segments[0] === from.venueSegment) return to.venue(encodeURIComponent(segments[1]));
   if (segments.length === 1) return to.city(encodeURIComponent(segments[0]));

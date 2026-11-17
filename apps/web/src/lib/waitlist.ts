@@ -34,6 +34,21 @@ export function hasErrors(errors: WaitlistErrors): boolean {
   return Object.keys(errors).length > 0;
 }
 
+/** A human needs longer than this between the form appearing and submitting it. */
+export const MIN_FILL_MS = 2000;
+
+/**
+ * Client-side spam heuristics: the hidden honeypot field was filled in (people
+ * never see it) or the form was submitted faster than anyone could fill it.
+ * Not a security boundary; the API's rate limit remains the real protection.
+ */
+export function isLikelyBot(
+  { honeypot, elapsedMs }: { honeypot: string; elapsedMs: number },
+  minFillMs: number = MIN_FILL_MS,
+): boolean {
+  return honeypot.trim() !== '' || elapsedMs < minFillMs;
+}
+
 export type WaitlistResult =
   | { ok: true; alreadyRegistered: boolean }
   | { ok: false; reason: 'invalid' | 'rateLimited' | 'network' | 'server' };

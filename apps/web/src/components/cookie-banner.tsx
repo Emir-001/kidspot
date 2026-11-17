@@ -56,7 +56,7 @@ export function CookieBanner({ locale }: { locale?: Locale }) {
           </h2>
           <p className="mt-1 text-sm text-ink-muted">
             {t.body}{' '}
-            <Link href={`${routes(locale).privacy}#cerezler`} hrefLang="tr" className="link">
+            <Link href={`${routes(locale).privacy}#${routes(locale).privacyAnchors.cookies}`} hrefLang={locale} className="link">
               {t.policyLink}
             </Link>
           </p>

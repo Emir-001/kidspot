@@ -124,12 +124,6 @@ describe('filtersToApiParams', () => {
     expect(params.has('age')).toBe(false);
   });
 
-  it('sends the representative age instead for older API builds (legacyAge)', () => {
-    const params = filtersToApiParams({ age: '3-5' }, 24, { legacyAge: true });
-    expect(params.get('age')).toBe('4');
-    expect(params.has('ageFrom')).toBe(false);
-  });
-
   it('sends a shared location with a 5 km radius', () => {
     const params = filtersToApiParams({ near: { lat: 41.043, lng: 29.009 } });
     expect(params.get('lat')).toBe('41.043');

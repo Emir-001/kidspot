@@ -1,12 +1,14 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { LegalPage } from '@/components/legal-page';
+import { routes } from '@/i18n/routes';
 import { pageMetadata } from '@/lib/seo';
 
 export const metadata: Metadata = pageMetadata({
   title: 'Kullanım Koşulları',
   description: 'KidSpot web sitesi ve uygulamasının kullanım kuralları, kullanıcı içerikleri ve sorumluluk sınırları.',
   path: '/kullanim-kosullari',
+  alternates: { en: routes('en').terms },
 });
 
 const SECTIONS = [
