@@ -7,7 +7,12 @@ import {
 } from '@nestjs/common';
 import type { AuthenticatedUser } from '../../common/types/authenticated-user';
 import { DatabaseService } from '../../database/database.service';
-import { isAllowedReviewPhotoUrl } from '../uploads/review-photo-url';
+import { SupabaseAdminService } from '../auth/supabase-admin.service';
+import {
+  isAllowedReviewPhotoUrl,
+  REVIEW_PHOTO_BUCKET,
+  reviewPhotoObjectPath,
+} from '../uploads/review-photo-url';
 import { UsersService } from '../users/users.service';
 import type { CreateReviewDto } from './dto/create-review.dto';
 import type { ReportDto } from './dto/report.dto';
@@ -103,7 +108,28 @@ export class ReviewsService {
   constructor(
     private readonly db: DatabaseService,
     private readonly usersService: UsersService,
+    private readonly supabaseAdmin: SupabaseAdminService,
   ) {}
+
+  /**
+   * Best-effort removal of review-photos objects behind `urls`. Only objects
+   * the API minted for this user and venue are touched; failures are logged
+   * by SupabaseAdminService and never fail the request.
+   */
+  private async deletePhotoObjects(
+    urls: string[],
+    userId: string,
+    venueId: string,
+  ): Promise<void> {
+    const supabaseUrl = process.env.SUPABASE_URL;
+    if (!supabaseUrl || urls.length === 0) return;
+    const paths = urls
+      .map((url) => reviewPhotoObjectPath(url, { supabaseUrl, userId, venueId }))
+      .filter((path): path is string => path !== null);
+    if (paths.length > 0) {
+      await this.supabaseAdmin.removeObjects(REVIEW_PHOTO_BUCKET, paths);
+    }
+  }
 
   async listForVenue(venueId: string, page: number, limit: number) {
     const offset = (page - 1) * limit;
@@ -112,14 +138,16 @@ export class ReviewsService {
         `SELECT ${REVIEW_COLUMNS}
          FROM reviews r
          JOIN users u ON u.id = r.user_id
+         JOIN venues v ON v.id = r.venue_id AND v.status = 'published'
          WHERE r.venue_id = $1 AND r.status = 'published'
          ORDER BY r.helpful_count DESC, r.created_at DESC
          LIMIT $2 OFFSET $3`,
         [venueId, limit, offset],
       ),
       this.db.query<{ total: number }>(
-        `SELECT count(*)::int AS total FROM reviews
-         WHERE venue_id = $1 AND status = 'published'`,
+        `SELECT count(*)::int AS total FROM reviews r
+         JOIN venues v ON v.id = r.venue_id AND v.status = 'published'
+         WHERE r.venue_id = $1 AND r.status = 'published'`,
         [venueId],
       ),
     ]);
@@ -235,7 +263,8 @@ export class ReviewsService {
       venue_id: string;
       status: string;
       comment: string | null;
-    }>('SELECT user_id, venue_id, status, comment FROM reviews WHERE id = $1', [reviewId]);
+      photos: string[];
+    }>('SELECT user_id, venue_id, status, comment, photos FROM reviews WHERE id = $1', [reviewId]);
     const review = existing.rows[0];
     if (!review) {
       throw new NotFoundException('Review not found.');
@@ -280,12 +309,21 @@ export class ReviewsService {
     if (!rows[0]) {
       throw new NotFoundException('Review not found.');
     }
+    if (dto.photos !== undefined) {
+      // Objects dropped from the list would otherwise stay in the public bucket forever.
+      const kept = new Set(rows[0].photos);
+      await this.deletePhotoObjects(
+        review.photos.filter((url) => !kept.has(url)),
+        review.user_id,
+        review.venue_id,
+      );
+    }
     return toReview(rows[0]);
   }
 
   async remove(user: AuthenticatedUser, reviewId: string): Promise<{ deleted: true }> {
-    const review = await this.db.query<{ user_id: string }>(
-      'SELECT user_id FROM reviews WHERE id = $1',
+    const review = await this.db.query<{ user_id: string; venue_id: string; photos: string[] }>(
+      'SELECT user_id, venue_id, photos FROM reviews WHERE id = $1',
       [reviewId],
     );
     if (!review.rows[0]) {
@@ -301,6 +339,8 @@ export class ReviewsService {
     }
 
     await this.db.query('DELETE FROM reviews WHERE id = $1', [reviewId]);
+    const { user_id: authorId, venue_id: venueId, photos } = review.rows[0];
+    await this.deletePhotoObjects(photos ?? [], authorId, venueId);
     return { deleted: true };
   }
 
@@ -309,12 +349,19 @@ export class ReviewsService {
 
     // Checked up front: otherwise the review_helpful FK violation surfaces as a 500.
     // Pending/rejected reviews are not publicly visible, so they are a 404 too.
-    const target = await this.db.query(
-      "SELECT 1 FROM reviews WHERE id = $1 AND status = 'published'",
+    const target = await this.db.query<{ user_id: string }>(
+      "SELECT user_id FROM reviews WHERE id = $1 AND status = 'published'",
       [reviewId],
     );
     if (!target.rowCount) {
       throw new NotFoundException('Review not found.');
+    }
+    if (target.rows[0]?.user_id === user.id) {
+      throw new ForbiddenException({
+        message: 'You cannot mark your own review as helpful.',
+        error: 'Forbidden',
+        code: 'own_review',
+      });
     }
 
     const result = await this.db.transaction(async (client) => {
@@ -362,11 +409,23 @@ export class ReviewsService {
       throw new NotFoundException('Review not found.');
     }
 
-    await this.db.query(
-      `INSERT INTO reports (reporter_id, target_type, target_id, reason, details)
-       VALUES ($1, 'review', $2, $3, $4)`,
-      [user.id, reviewId, dto.reason, dto.details ?? null],
-    );
+    try {
+      await this.db.query(
+        `INSERT INTO reports (reporter_id, target_type, target_id, reason, details)
+         VALUES ($1, 'review', $2, $3, $4)`,
+        [user.id, reviewId, dto.reason, dto.details ?? null],
+      );
+    } catch (error) {
+      // reports_reporter_target_key (migration 010): one report per user per target.
+      if ((error as { code?: string }).code === '23505') {
+        throw new ConflictException({
+          message: 'You have already reported this review.',
+          error: 'Conflict',
+          code: 'already_reported',
+        });
+      }
+      throw error;
+    }
 
     return { reported: true };
   }

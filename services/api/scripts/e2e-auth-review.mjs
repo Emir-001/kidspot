@@ -171,7 +171,14 @@ const PNG = Buffer.from(
 async function main() {
   const year = new Date().getUTCFullYear();
   const stamp = Date.now();
-  const created = { authUserIds: [], profileIds: [], storagePaths: [], mailIds: [] };
+  const created = {
+    authUserIds: [],
+    profileIds: [],
+    storagePaths: [],
+    mailIds: [],
+    venueIds: [],
+    reportTargetIds: [],
+  };
   const policy = { acceptTerms: true, acceptPrivacy: true, policyVersion: '2026-11-01' };
 
   try {
@@ -296,6 +303,75 @@ async function main() {
       `A ${baselineA.reviewCount}→${beforeDeleteA.reviewCount}, B ${baselineB.reviewCount}→${beforeDeleteB.reviewCount}`,
     );
 
+    // ── Pending venue visibility ────────────────────────────────────
+    const other = await signUpConfirmed(`e2e-other-${stamp}@example.com`, 'Other-pass-123', created);
+    const pending = await api('POST', '/venues', adult.token, {
+      name: `E2E Pending Venue ${stamp}`,
+      venueType: 'cafe',
+      lat: 41.01,
+      lng: 28.97,
+      address: 'E2E Test Sokak 1, İstanbul',
+      city: 'İstanbul',
+      country: 'TR',
+    });
+    check('POST /venues → 201 pending', pending.status === 201 && pending.body.status === 'pending', `${pending.status} ${pending.body.status}`);
+    created.venueIds.push(pending.body.id);
+    const anonById = await api('GET', `/venues/${pending.body.id}`);
+    const anonBySlug = await api('GET', `/venues/${pending.body.slug}`);
+    check('pending venue: anonymous GET by id/slug → 404', anonById.status === 404 && anonBySlug.status === 404, `${anonById.status}/${anonBySlug.status}`);
+    const otherGet = await api('GET', `/venues/${pending.body.id}`, other.token);
+    check('pending venue: another user → 404', otherGet.status === 404, `${otherGet.status}`);
+    const ownerGet = await api('GET', `/venues/${pending.body.slug}`, adult.token);
+    check('pending venue: owner → 200 status=pending', ownerGet.status === 200 && ownerGet.body.status === 'pending', `${ownerGet.status}`);
+    const badTokenGet = await api('GET', `/venues/${pending.body.id}`, 'not-a-jwt');
+    check('pending venue: invalid token → 401 (not silently anonymous)', badTokenGet.status === 401, `${badTokenGet.status}`);
+    const searchPending = await api('GET', `/search?q=${encodeURIComponent(pending.body.name)}&limit=50`);
+    const listPending = await api('GET', '/venues?limit=100');
+    check(
+      'pending venue absent from /search and /venues lists',
+      !(searchPending.body.items ?? []).some((v) => v.id === pending.body.id) &&
+        !(listPending.body.items ?? []).some((v) => v.id === pending.body.id),
+    );
+    const pendingReviews = await api('GET', `/venues/${pending.body.id}/reviews`);
+    check('pending venue: review list is empty', pendingReviews.status === 200 && pendingReviews.body.total === 0, `${pendingReviews.status}`);
+    const publicGet2 = await api('GET', `/venues/${venueA.id}`);
+    check('published venue still public for anonymous', publicGet2.status === 200);
+
+    // ── Review photo cleanup ────────────────────────────────────────
+    const uploadFor = async (venueId) => {
+      const t = await api('POST', '/uploads/review-photo', adult.token, { venueId, contentType: 'image/png' });
+      created.storagePaths.push(t.body.path);
+      await fetch(t.body.signedUrl, { method: 'PUT', headers: { 'content-type': 'image/png' }, body: PNG });
+      return t.body;
+    };
+    const servedPublicly = async (url) => (await fetch(url)).ok;
+    const photoB1 = await uploadFor(venueB.id);
+    const photoB2 = await uploadFor(venueB.id);
+    check('cleanup test photos are served before edits', (await servedPublicly(photoB1.publicUrl)) && (await servedPublicly(photoB2.publicUrl)));
+    const withPhotos = await api('PATCH', `/reviews/${linky.body.id}`, adult.token, { photos: [photoB1.publicUrl, photoB2.publicUrl] });
+    check('PATCH photos [b1, b2] → 200', withPhotos.status === 200 && withPhotos.body.photos?.length === 2, `${withPhotos.status}`);
+    const dropOne = await api('PATCH', `/reviews/${linky.body.id}`, adult.token, { photos: [photoB1.publicUrl] });
+    check(
+      'PATCH removing a photo deletes only that object from storage',
+      dropOne.status === 200 && (await servedPublicly(photoB1.publicUrl)) && !(await servedPublicly(photoB2.publicUrl)),
+      `${dropOne.status}`,
+    );
+    const delReview = await api('DELETE', `/reviews/${linky.body.id}`, adult.token);
+    check(
+      'DELETE /reviews/:id → 200 and its remaining photo is removed from storage',
+      delReview.status === 200 && !(await servedPublicly(photoB1.publicUrl)),
+      `${delReview.status}`,
+    );
+
+    // ── Report duplicates and own-review helpful ────────────────────
+    created.reportTargetIds.push(clean.body.id);
+    const report1 = await api('POST', `/reviews/${clean.body.id}/report`, adult.token, { reason: 'spam' });
+    check('first report → 201', report1.status === 201 && report1.body.reported === true, `${report1.status}`);
+    const report2 = await api('POST', `/reviews/${clean.body.id}/report`, adult.token, { reason: 'offensive' });
+    check('repeat report by same user → 409 already_reported', report2.status === 409 && report2.body.code === 'already_reported', `${report2.status} ${report2.body.code}`);
+    const ownHelpful = await api('POST', `/reviews/${clean.body.id}/helpful`, adult.token);
+    check('marking own review helpful → 403 own_review', ownHelpful.status === 403 && ownHelpful.body.code === 'own_review', `${ownHelpful.status} ${ownHelpful.body.code}`);
+
     // ── Account deletion ────────────────────────────────────────────
     const del = await api('DELETE', '/users/me', adult.token);
     check('DELETE /users/me → scheduled + photos + auth user deleted', del.status === 200 && !!del.body.scheduledFor && del.body.authUserDeleted === true && del.body.photosDeleted === true, JSON.stringify(del.body));
@@ -334,7 +410,15 @@ async function main() {
     const db = new pg.Client({ connectionString: cfg.databaseUrl });
     await db.connect();
     const ids = [...new Set([...created.profileIds, ...created.authUserIds])];
+    // Reports keep no FK to their target (and the reporter FK is SET NULL), so remove them explicitly.
+    await db.query('DELETE FROM reports WHERE target_id = ANY($1::uuid[]) OR reporter_id = ANY($2::uuid[])', [
+      created.reportTargetIds,
+      ids,
+    ]);
     const removed = await db.query('DELETE FROM users WHERE id = ANY($1::uuid[])', [ids]);
+    if (created.venueIds.length) {
+      await db.query('DELETE FROM venues WHERE id = ANY($1::uuid[])', [created.venueIds]);
+    }
     await db.end();
     if (created.storagePaths.length) {
       await admin.storage.from('review-photos').remove(created.storagePaths);

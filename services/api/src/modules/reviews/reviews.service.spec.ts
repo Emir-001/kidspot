@@ -1,6 +1,7 @@
 import { HttpException, NotFoundException } from '@nestjs/common';
 import type { AuthenticatedUser } from '../../common/types/authenticated-user';
 import type { DatabaseService } from '../../database/database.service';
+import type { SupabaseAdminService } from '../auth/supabase-admin.service';
 import type { UsersService } from '../users/users.service';
 import { ReviewsService, statusAfterEdit } from './reviews.service';
 
@@ -12,7 +13,13 @@ function setup(query: jest.Mock, transaction: jest.Mock = jest.fn()) {
   const usersService = {
     requireOnboarded: jest.fn().mockResolvedValue({}),
   } as unknown as UsersService;
-  return { service: new ReviewsService(db, usersService), transaction };
+  const removeObjects = jest.fn().mockResolvedValue(true);
+  const supabaseAdmin = { removeObjects } as unknown as SupabaseAdminService;
+  return {
+    service: new ReviewsService(db, usersService, supabaseAdmin),
+    transaction,
+    removeObjects,
+  };
 }
 
 async function captureRejection(promise: Promise<unknown>): Promise<HttpException> {
@@ -34,9 +41,20 @@ describe('ReviewsService.markHelpful', () => {
     expect(error).toBeInstanceOf(NotFoundException);
     expect(error.getStatus()).toBe(404);
     expect(query).toHaveBeenCalledWith(
-      "SELECT 1 FROM reviews WHERE id = $1 AND status = 'published'",
+      "SELECT user_id FROM reviews WHERE id = $1 AND status = 'published'",
       [REVIEW_ID],
     );
+    expect(transaction).not.toHaveBeenCalled();
+  });
+
+  it('kendi yorumunu faydalı işaretleme 403 own_review döner ve oy kaydetmez', async () => {
+    const query = jest.fn().mockResolvedValue({ rowCount: 1, rows: [{ user_id: user.id }] });
+    const { service, transaction } = setup(query);
+
+    const error = await captureRejection(service.markHelpful(user, REVIEW_ID));
+
+    expect(error.getStatus()).toBe(403);
+    expect(error.getResponse()).toMatchObject({ code: 'own_review' });
     expect(transaction).not.toHaveBeenCalled();
   });
 

@@ -1,5 +1,6 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { Pool, PoolClient, QueryResult, QueryResultRow } from 'pg';
+import { databaseSslConfig } from './ssl';
 
 /**
  * Thin wrapper around a `pg` connection pool. Deliberately not an ORM:
@@ -20,7 +21,7 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
     this.pool = new Pool({
       connectionString,
       max: Number(process.env.DATABASE_POOL_MAX ?? 10),
-      ssl: process.env.DATABASE_SSL === 'true' ? { rejectUnauthorized: false } : undefined,
+      ssl: databaseSslConfig(process.env),
       idleTimeoutMillis: 30_000,
       connectionTimeoutMillis: 5_000,
     });

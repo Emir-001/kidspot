@@ -142,9 +142,13 @@ body and a `Retry-After` header.
 
 `RATE_LIMIT_SKIP_IPS` (comma-separated) exempts trusted callers such as the
 web server, which renders/statically builds pages from a single IP
-(`127.0.0.1,::1` for local web builds). The API does not set Express
-`trust proxy`, so behind a reverse proxy every client shares the proxy's IP
-until that is configured.
+(`127.0.0.1,::1` for local web builds).
+
+**`TRUST_PROXY`** (default off) sets Express `trust proxy`: `1` (one proxy hop),
+`loopback`, a subnet list, `true` or `false`. Behind a reverse proxy set it to
+the number of hops, otherwise every client shares the proxy's IP and the rate
+limit breaks. Leave it off when the API is exposed directly: with it on, a
+client could spoof `X-Forwarded-For`.
 
 ### Auth (local Supabase)
 
@@ -211,9 +215,27 @@ npx supabase stop           # keeps data; `stop --no-backup` wipes it
 Apply the bucket migration with `npx supabase link --project-ref <ref>` +
 `npx supabase db push`.
 
+### Hardening notes
+
+- `GET /venues/:idOrSlug` returns only `published` venues; `pending`/`draft` are
+  visible to the owner and admins when a valid bearer token is sent (bad token → 401).
+- Env is validated at startup (`DATABASE_URL`; in production also `SUPABASE_URL` and
+  `SUPABASE_SERVICE_ROLE_KEY`).
+- JWTs: with `SUPABASE_URL` set, `iss` must be `${SUPABASE_URL}/auth/v1` (HS256 and JWKS).
+- DB TLS: `DATABASE_SSL=true` verifies certificates by default; `DATABASE_SSL_CA`
+  (PEM or file path) for a private CA; `DATABASE_SSL_REJECT_UNAUTHORIZED=false` only for local/self-signed.
+- Seed refuses `NODE_ENV=production` or a non-local `DATABASE_URL` host without
+  `npm run seed -- --allow-remote`; demo users/reviews need `SEED_DEMO_USERS=true`
+  (default on locally, off on remote; without them venues are seeded ownerless).
+- Deleting a review (or removing photos via PATCH) deletes the objects from `review-photos`.
+- Errors: `409 already_reported` (migration 010: one report per user per target),
+  `403 own_review` when marking your own review helpful.
+
 ### Development auth
 
-With `NODE_ENV != production` and `DEV_AUTH_BYPASS=true`, any request carrying
+With `NODE_ENV` set to `development` or `test` **and** `DEV_AUTH_BYPASS=true` (an unset
+`NODE_ENV` keeps it off; the API logs a warning at startup when it is on; startup is
+refused if `NODE_ENV=production` and `DEV_AUTH_BYPASS=true`), any request carrying
 `x-dev-user-id: <uuid>` (and no `Authorization: Bearer` header — a bearer
 token is always verified) is authenticated as that user. This is how you exercise
 protected endpoints before Supabase is wired up:

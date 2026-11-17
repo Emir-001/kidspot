@@ -1,6 +1,6 @@
 import { ExecutionContext, UnauthorizedException } from '@nestjs/common';
 import type { AuthenticatedUser } from '../../common/types/authenticated-user';
-import { JwtAuthGuard } from './jwt-auth.guard';
+import { isDevAuthBypassEnabled, JwtAuthGuard, warnIfDevAuthBypass } from './jwt-auth.guard';
 import type { SupabaseJwtService } from './supabase-jwt.service';
 
 const DEV_USER_ID = '0c9f4a7e-1b2d-4e3f-9a8b-7c6d5e4f3a2b';
@@ -67,6 +67,26 @@ describe('JwtAuthGuard dev bypass', () => {
     expect(request.user).toBeUndefined();
   });
 
+  it.each([undefined, 'staging', 'production', ''])(
+    'NODE_ENV=%p iken bypass kapalıdır (yalnızca development/test açar)',
+    async (nodeEnv) => {
+      process.env = { ...originalEnv, DEV_AUTH_BYPASS: 'true' };
+      if (nodeEnv === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = nodeEnv;
+      const request: FakeRequest = { headers: { 'x-dev-user-id': DEV_USER_ID } };
+
+      await expect(guard.canActivate(contextFor(request))).rejects.toThrow('Missing bearer token.');
+      expect(request.user).toBeUndefined();
+    },
+  );
+
+  it('NODE_ENV=development iken bypass çalışır', async () => {
+    process.env = { ...originalEnv, NODE_ENV: 'development', DEV_AUTH_BYPASS: 'true' };
+    const request: FakeRequest = { headers: { 'x-dev-user-id': DEV_USER_ID } };
+
+    await expect(guard.canActivate(contextFor(request))).resolves.toBe(true);
+  });
+
   it('DEV_AUTH_BYPASS kapalıyken x-dev-user-id yok sayılır', async () => {
     process.env = { ...originalEnv, NODE_ENV: 'test', DEV_AUTH_BYPASS: 'false' };
     const request: FakeRequest = { headers: { 'x-dev-user-id': DEV_USER_ID } };
@@ -109,5 +129,30 @@ describe('JwtAuthGuard bearer token', () => {
 
     await expect(guard.canActivate(contextFor(request))).rejects.toBeInstanceOf(UnauthorizedException);
     expect(request.user).toBeUndefined();
+  });
+});
+
+describe('isDevAuthBypassEnabled', () => {
+  it('yalnızca DEV_AUTH_BYPASS=true VE development/test iken true', () => {
+    expect(isDevAuthBypassEnabled({ NODE_ENV: 'development', DEV_AUTH_BYPASS: 'true' })).toBe(true);
+    expect(isDevAuthBypassEnabled({ NODE_ENV: 'test', DEV_AUTH_BYPASS: 'true' })).toBe(true);
+    expect(isDevAuthBypassEnabled({ DEV_AUTH_BYPASS: 'true' })).toBe(false);
+    expect(isDevAuthBypassEnabled({ NODE_ENV: 'production', DEV_AUTH_BYPASS: 'true' })).toBe(false);
+    expect(isDevAuthBypassEnabled({ NODE_ENV: 'development', DEV_AUTH_BYPASS: 'TRUE' })).toBe(false);
+    expect(isDevAuthBypassEnabled({ NODE_ENV: 'development' })).toBe(false);
+  });
+});
+
+describe('warnIfDevAuthBypass', () => {
+  it('bypass açıkken başlangıçta uyarı basar', () => {
+    const logger = { warn: jest.fn() };
+    expect(warnIfDevAuthBypass({ NODE_ENV: 'development', DEV_AUTH_BYPASS: 'true' }, logger)).toBe(true);
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('DEV_AUTH_BYPASS'));
+  });
+
+  it('bypass kapalıyken (ör. NODE_ENV tanımsız) uyarı basmaz', () => {
+    const logger = { warn: jest.fn() };
+    expect(warnIfDevAuthBypass({ DEV_AUTH_BYPASS: 'true' }, logger)).toBe(false);
+    expect(logger.warn).not.toHaveBeenCalled();
   });
 });

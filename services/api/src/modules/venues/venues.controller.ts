@@ -12,6 +12,7 @@ import {
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import type { AuthenticatedUser } from '../../common/types/authenticated-user';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { OptionalJwtAuthGuard } from '../auth/optional-jwt-auth.guard';
 import { CreateVenueDto } from './dto/create-venue.dto';
 import { ListVenuesDto } from './dto/list-venues.dto';
 import { UpdateVenueDto } from './dto/update-venue.dto';
@@ -26,9 +27,14 @@ export class VenuesController {
     return this.venuesService.list(query);
   }
 
+  /** Public; a bearer token (if sent) lets owners/admins see their pending venues. */
   @Get(':idOrSlug')
-  getByIdOrSlug(@Param('idOrSlug') idOrSlug: string) {
-    return this.venuesService.getByIdOrSlug(idOrSlug);
+  @UseGuards(OptionalJwtAuthGuard)
+  getByIdOrSlug(
+    @CurrentUser() user: AuthenticatedUser | undefined,
+    @Param('idOrSlug') idOrSlug: string,
+  ) {
+    return this.venuesService.getByIdOrSlug(idOrSlug, user);
   }
 
   @Post()

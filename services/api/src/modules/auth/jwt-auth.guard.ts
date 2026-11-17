@@ -1,9 +1,37 @@
-import { CanActivate, ExecutionContext, Injectable, UnauthorizedException } from '@nestjs/common';
+import {
+  CanActivate,
+  ExecutionContext,
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
 import type { Request } from 'express';
 import type { AuthenticatedUser } from '../../common/types/authenticated-user';
 import { SupabaseJwtService } from './supabase-jwt.service';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * The x-dev-user-id shortcut is on only when explicitly requested AND the app
+ * runs as development/test. An unset or unknown NODE_ENV (a forgotten variable
+ * in production) leaves it off.
+ */
+export function isDevAuthBypassEnabled(env: Record<string, string | undefined>): boolean {
+  return (
+    env.DEV_AUTH_BYPASS === 'true' && (env.NODE_ENV === 'development' || env.NODE_ENV === 'test')
+  );
+}
+
+/** Logs a loud warning at startup when the dev bypass is active. Returns whether it was. */
+export function warnIfDevAuthBypass(
+  env: Record<string, string | undefined>,
+  logger: { warn(message: string): void },
+): boolean {
+  if (!isDevAuthBypassEnabled(env)) return false;
+  logger.warn(
+    'DEV_AUTH_BYPASS is ON: any request can impersonate a user via the x-dev-user-id header. Development only.',
+  );
+  return true;
+}
 
 @Injectable()
 export class JwtAuthGuard implements CanActivate {
@@ -19,8 +47,8 @@ export class JwtAuthGuard implements CanActivate {
       return true;
     }
 
-    // Development shortcut — opt-in through env, never available in production.
-    if (process.env.NODE_ENV !== 'production' && process.env.DEV_AUTH_BYPASS === 'true') {
+    // Development shortcut — opt-in through env, only in NODE_ENV development/test.
+    if (isDevAuthBypassEnabled(process.env)) {
       const devUserId = request.headers['x-dev-user-id'];
       if (typeof devUserId === 'string' && devUserId.length > 0) {
         // users.id is a UUID column; reject early instead of failing in SQL with a 500.

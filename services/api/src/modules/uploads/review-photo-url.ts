@@ -32,6 +32,18 @@ export function reviewPhotoPublicUrl(supabaseUrl: string, path: string): string 
 }
 
 /**
+ * Storage object path (`<userId>/<venueId>/<file>`) behind a review photo URL,
+ * or null when the URL is not an object the API minted for this user and venue.
+ */
+export function reviewPhotoObjectPath(
+  url: string,
+  opts: { supabaseUrl: string; userId: string; venueId: string },
+): string | null {
+  if (!isAllowedReviewPhotoUrl(url, opts)) return null;
+  return url.slice(reviewPhotoPublicBase(opts.supabaseUrl).length + 1);
+}
+
+/**
  * True only for public URLs of objects in the review-photos bucket of this
  * Supabase project that the API minted for this user and venue. Anything
  * else (other hosts, other buckets, other users' folders, query strings,

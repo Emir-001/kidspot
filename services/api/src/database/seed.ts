@@ -12,6 +12,8 @@
  */
 import { config as loadEnv } from 'dotenv';
 import { Client } from 'pg';
+import { assertSeedAllowed, demoUsersEnabled } from './seed-guard';
+import { databaseSslConfig } from './ssl';
 
 loadEnv();
 
@@ -649,26 +651,37 @@ async function main(): Promise<void> {
     throw new Error('DATABASE_URL is not set.');
   }
 
-  const client = new Client({ connectionString });
+  // Throws before connecting when the target is production / a non-local host.
+  const { remote } = assertSeedAllowed(process.env, process.argv.slice(2));
+  const withDemoUsers = demoUsersEnabled(process.env, remote);
+  if (remote) {
+    console.warn('Seeding a REMOTE database (--allow-remote). Demo users: ' + (withDemoUsers ? 'ON' : 'off'));
+  }
+
+  const client = new Client({ connectionString, ssl: databaseSslConfig(process.env) });
   await client.connect();
 
   try {
     await client.query('BEGIN');
 
-    await client.query(
-      `INSERT INTO users (id, email, display_name, role, locale, age_verified)
-       VALUES ($1, $2, $3, 'venue_owner', 'tr', TRUE)
-       ON CONFLICT (id) DO NOTHING`,
-      [OWNER_ID, 'owner@kidspot.dev', 'Demo Venue Owner'],
-    );
-
-    for (const parent of PARENTS) {
+    // Demo accounts (and the reviews that need them) only with SEED_DEMO_USERS;
+    // without them venues are seeded ownerless (owner_user_id is nullable).
+    if (withDemoUsers) {
       await client.query(
         `INSERT INTO users (id, email, display_name, role, locale, age_verified)
-         VALUES ($1, $2, $3, 'parent', $4, TRUE)
+         VALUES ($1, $2, $3, 'venue_owner', 'tr', TRUE)
          ON CONFLICT (id) DO NOTHING`,
-        [parent.id, parent.email, parent.name, parent.locale],
+        [OWNER_ID, 'owner@kidspot.dev', 'Demo Venue Owner'],
       );
+
+      for (const parent of PARENTS) {
+        await client.query(
+          `INSERT INTO users (id, email, display_name, role, locale, age_verified)
+           VALUES ($1, $2, $3, 'parent', $4, TRUE)
+           ON CONFLICT (id) DO NOTHING`,
+          [parent.id, parent.email, parent.name, parent.locale],
+        );
+      }
     }
 
     for (const venue of VENUES) {
@@ -697,7 +710,7 @@ async function main(): Promise<void> {
                 AND kidspot_slugify(venues.city) = kidspot_slugify(EXCLUDED.city))`,
         [
           venue.id,
-          OWNER_ID,
+          withDemoUsers ? OWNER_ID : null,
           venue.name,
           venue.description,
           venue.venueType,
@@ -731,7 +744,7 @@ async function main(): Promise<void> {
       }
     }
 
-    for (const [index, review] of REVIEWS.entries()) {
+    for (const [index, review] of withDemoUsers ? REVIEWS.entries() : []) {
       // No conflict target: skips both an existing id and the
       // one-review-per-user-per-venue-per-month constraint.
       await client.query(
@@ -762,8 +775,10 @@ async function main(): Promise<void> {
 
     await client.query('COMMIT');
     console.log(
-      `Seeded ${VENUES.length} venues, ${PARENTS.length} parents and ${REVIEWS.length} reviews ` +
-        `(owner ${OWNER_ID}).`,
+      withDemoUsers
+        ? `Seeded ${VENUES.length} venues, ${PARENTS.length} parents and ${REVIEWS.length} reviews ` +
+            `(owner ${OWNER_ID}).`
+        : `Seeded ${VENUES.length} venues without demo users or reviews (SEED_DEMO_USERS off).`,
     );
   } catch (error) {
     await client.query('ROLLBACK');

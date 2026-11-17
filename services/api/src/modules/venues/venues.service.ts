@@ -224,12 +224,19 @@ export class VenuesService {
     }));
   }
 
-  /** Detail lookup by UUID or by slug (web URLs use slugs). */
-  async getByIdOrSlug(idOrSlug: string) {
+  /**
+   * Detail lookup by UUID or by slug (web URLs use slugs). Only published
+   * venues are public; a pending/draft venue is visible to its owner and to
+   * admins (`viewer`), everyone else gets 404.
+   */
+  async getByIdOrSlug(idOrSlug: string, viewer?: Pick<AuthenticatedUser, 'id'>) {
     const isUuid = UUID_PATTERN.test(idOrSlug);
     if (!isUuid && (idOrSlug.length > 160 || !SLUG_PATTERN.test(idOrSlug))) {
       throw new BadRequestException('Expected a venue UUID or slug.');
     }
+
+    const viewerId = viewer && UUID_PATTERN.test(viewer.id) ? viewer.id : null;
+    const lookupKey = isUuid ? idOrSlug.toLowerCase() : idOrSlug;
 
     const { rows } = await this.db.query(
       `SELECT v.id, v.slug, v.name, v.description, v.venue_type, v.city, v.district, v.country,
@@ -270,8 +277,18 @@ export class VenuesService {
               ) AS category_ratings
        FROM venues v
        WHERE ${isUuid ? 'v.id = $1' : 'v.slug = $1'}
-         AND v.status IN ('published', 'pending')`,
-      [isUuid ? idOrSlug.toLowerCase() : idOrSlug],
+         AND (
+           v.status = 'published'
+           ${
+             viewerId
+               ? `OR (v.status IN ('pending', 'draft') AND (
+                    v.owner_user_id = $2
+                    OR EXISTS (SELECT 1 FROM users a WHERE a.id = $2 AND a.role = 'admin')
+                  ))`
+               : ''
+           }
+         )`,
+      viewerId ? [lookupKey, viewerId] : [lookupKey],
     );
 
     const row = rows[0];
@@ -362,7 +379,7 @@ export class VenuesService {
       ],
     );
 
-    return this.getByIdOrSlug(rows[0].id);
+    return this.getByIdOrSlug(rows[0].id, user);
   }
 
   async update(user: AuthenticatedUser, id: string, dto: UpdateVenueDto) {
@@ -425,6 +442,6 @@ export class VenuesService {
       );
     }
 
-    return this.getByIdOrSlug(id);
+    return this.getByIdOrSlug(id, user);
   }
 }

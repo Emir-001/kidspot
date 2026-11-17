@@ -72,6 +72,26 @@ export class SupabaseAdminService {
   }
 
   /**
+   * Best-effort removal of specific objects in `bucket`. Never throws; failures
+   * are logged and reported as false (the object just stays orphaned).
+   */
+  async removeObjects(bucket: string, paths: string[]): Promise<boolean> {
+    if (paths.length === 0) return true;
+    try {
+      const { error } = await this.getClient().storage.from(bucket).remove(paths);
+      if (error) throw error;
+      return true;
+    } catch (error) {
+      this.logger.warn(
+        `Could not delete ${paths.length} object(s) from ${bucket}: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+      return false;
+    }
+  }
+
+  /**
    * Best-effort deletion of the Supabase auth identity. Never throws: callers
    * have already finished their own work (row deleted / soft-deleted) and the
    * identity can be removed later by the deletion_requests purge job.

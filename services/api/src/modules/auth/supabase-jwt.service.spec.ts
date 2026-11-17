@@ -4,6 +4,7 @@ import { jwtStrategyFor, SupabaseJwtService } from './supabase-jwt.service';
 
 const SECRET = 'super-secret-jwt-token-with-at-least-32-characters-long';
 const SUB = '11111111-2222-4333-8444-555555555555';
+const ISSUER = 'http://127.0.0.1:54321/auth/v1';
 
 class TestJwtService extends SupabaseJwtService {
   jwksUrls: string[] = [];
@@ -16,11 +17,13 @@ class TestJwtService extends SupabaseJwtService {
   }
 }
 
-function hs256(secret = SECRET, aud = 'authenticated') {
-  return new SignJWT({ email: 'p@example.com', role: 'authenticated' })
+function hs256(secret = SECRET, aud = 'authenticated', iss: string | null = ISSUER) {
+  const jwt = new SignJWT({ email: 'p@example.com', role: 'authenticated' })
     .setProtectedHeader({ alg: 'HS256', typ: 'JWT' })
     .setSubject(SUB)
-    .setAudience(aud)
+    .setAudience(aud);
+  if (iss) jwt.setIssuer(iss);
+  return jwt
     .setExpirationTime('5m')
     .sign(new TextEncoder().encode(secret));
 }
@@ -60,13 +63,13 @@ describe('SupabaseJwtService.verify', () => {
     process.env = originalEnv;
   });
 
-  function es256(aud = 'authenticated') {
-    return new SignJWT({ email: 'p@example.com' })
+  function es256(aud = 'authenticated', iss: string | null = ISSUER) {
+    const jwt = new SignJWT({ email: 'p@example.com' })
       .setProtectedHeader({ alg: 'ES256', kid: 'test-key' })
       .setSubject(SUB)
-      .setAudience(aud)
-      .setExpirationTime('5m')
-      .sign(privateKey);
+      .setAudience(aud);
+    if (iss) jwt.setIssuer(iss);
+    return jwt.setExpirationTime('5m').sign(privateKey);
   }
 
   it('SUPABASE_JWT_SECRET varken HS256 token doğrulanır ve JWKS kullanılmaz', async () => {
@@ -113,6 +116,39 @@ describe('SupabaseJwtService.verify', () => {
       UnauthorizedException,
     );
     await expect(service.verify(await es256('anon'))).rejects.toBeInstanceOf(UnauthorizedException);
+  });
+
+  it('SUPABASE_URL tanımlıyken yanlış issuer reddedilir (HS256 ve JWKS)', async () => {
+    process.env.SUPABASE_JWT_SECRET = SECRET;
+    await expect(
+      service.verify(await hs256(SECRET, 'authenticated', 'https://evil.example/auth/v1')),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+    await expect(
+      service.verify(await es256('authenticated', 'https://evil.example/auth/v1')),
+    ).rejects.toBeInstanceOf(UnauthorizedException);
+  });
+
+  it('SUPABASE_URL tanımlıyken issuer olmayan token reddedilir', async () => {
+    process.env.SUPABASE_JWT_SECRET = SECRET;
+    await expect(service.verify(await hs256(SECRET, 'authenticated', null))).rejects.toBeInstanceOf(
+      UnauthorizedException,
+    );
+    await expect(service.verify(await es256('authenticated', null))).rejects.toBeInstanceOf(
+      UnauthorizedException,
+    );
+  });
+
+  it('SUPABASE_URL sonunda eğik çizgi olsa da issuer eşleşir', async () => {
+    process.env.SUPABASE_JWT_SECRET = SECRET;
+    await expect(service.verify(await hs256())).resolves.toMatchObject({ id: SUB });
+  });
+
+  it('SUPABASE_URL tanımsızken HS256 issuer kontrolü yapılmaz', async () => {
+    delete process.env.SUPABASE_URL;
+    process.env.SUPABASE_JWT_SECRET = SECRET;
+    await expect(service.verify(await hs256(SECRET, 'authenticated', null))).resolves.toMatchObject({
+      id: SUB,
+    });
   });
 
   it('alg=none ve bozuk token reddedilir', async () => {

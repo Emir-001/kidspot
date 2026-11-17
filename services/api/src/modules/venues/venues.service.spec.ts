@@ -46,6 +46,46 @@ function listCall(query: jest.Mock): [string, unknown[]] {
   return call as [string, unknown[]];
 }
 
+describe('VenuesService.getByIdOrSlug görünürlük', () => {
+  const OWNER_ID = '9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d';
+
+  it('anonim istek yalnızca published ilanı sorgular (pending/draft sızmaz)', async () => {
+    const { service, query } = setup();
+
+    await expect(service.getByIdOrSlug('kids-club-kadikoy')).rejects.toBeInstanceOf(NotFoundException);
+
+    const [sql, params] = query.mock.calls[0];
+    expect(sql).toContain("v.status = 'published'");
+    expect(sql).not.toContain("'pending'");
+    expect(params).toEqual(['kids-club-kadikoy']);
+  });
+
+  it('giriş yapmış kullanıcı için pending/draft yalnızca sahibine veya admine açılır', async () => {
+    const { service, query } = setup();
+
+    await expect(
+      service.getByIdOrSlug('kids-club-kadikoy', { id: OWNER_ID }),
+    ).rejects.toBeInstanceOf(NotFoundException);
+
+    const [sql, params] = query.mock.calls[0];
+    expect(sql).toContain("v.status = 'published'");
+    expect(sql).toContain("v.status IN ('pending', 'draft')");
+    expect(sql).toContain('v.owner_user_id = $2');
+    expect(sql).toContain("a.role = 'admin'");
+    expect(params).toEqual(['kids-club-kadikoy', OWNER_ID]);
+  });
+
+  it('UUID olmayan kullanıcı kimliği anonim sayılır', async () => {
+    const { service, query } = setup();
+
+    await expect(service.getByIdOrSlug('kids-club-kadikoy', { id: 'not-a-uuid' })).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+
+    expect(query.mock.calls[0][1]).toEqual(['kids-club-kadikoy']);
+  });
+});
+
 describe('VenuesService.getByIdOrSlug', () => {
   it('UUID ile ilanı id üzerinden arar', async () => {
     const { service, query } = setup();

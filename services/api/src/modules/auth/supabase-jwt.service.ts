@@ -47,6 +47,9 @@ export class SupabaseJwtService {
 
     const audience = process.env.SUPABASE_JWT_AUD ?? 'authenticated';
     const strategy = jwtStrategyFor(alg);
+    // Tokens must come from this project's auth server (`iss`), not merely carry a valid signature.
+    const supabaseUrl = process.env.SUPABASE_URL?.replace(/\/$/, '');
+    const issuer = supabaseUrl ? `${supabaseUrl}/auth/v1` : undefined;
 
     let payload: JWTPayload;
     if (strategy === 'hs256') {
@@ -54,9 +57,8 @@ export class SupabaseJwtService {
       if (!secret) {
         throw new UnauthorizedException('HS256 tokens are not accepted by this server.');
       }
-      payload = await this.verifyWith(token, new TextEncoder().encode(secret), ['HS256'], audience);
+      payload = await this.verifyWith(token, new TextEncoder().encode(secret), ['HS256'], audience, issuer);
     } else if (strategy === 'jwks') {
-      const supabaseUrl = process.env.SUPABASE_URL?.replace(/\/$/, '');
       if (!supabaseUrl) {
         throw new UnauthorizedException('Supabase auth is not configured on this server.');
       }
@@ -65,6 +67,7 @@ export class SupabaseJwtService {
         this.getJwks(`${supabaseUrl}/auth/v1/.well-known/jwks.json`),
         ASYMMETRIC_ALGORITHMS,
         audience,
+        issuer,
       );
     } else {
       throw new UnauthorizedException('Invalid or expired access token.');
@@ -87,12 +90,13 @@ export class SupabaseJwtService {
     key: Uint8Array | JWTVerifyGetKey,
     algorithms: string[],
     audience: string,
+    issuer: string | undefined,
   ): Promise<JWTPayload> {
     try {
       const { payload } =
         key instanceof Uint8Array
-          ? await jwtVerify(token, key, { algorithms, audience })
-          : await jwtVerify(token, key, { algorithms, audience });
+          ? await jwtVerify(token, key, { algorithms, audience, issuer })
+          : await jwtVerify(token, key, { algorithms, audience, issuer });
       return payload;
     } catch {
       throw new UnauthorizedException('Invalid or expired access token.');

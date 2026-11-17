@@ -5,8 +5,8 @@
 ## 🔴 Yüksek öncelik (yayına çıkmadan önce şart)
 
 ### Yasal ve güvenlik
-- [ ] **Bekleyen (pending) mekanlar detay sayfasından okunabiliyor** — onaylanmamış içerik public görünüyor. `services/api/src/modules/venues/venues.service.ts:273`
-- [ ] **Seed'in prod'da çalışmasını engelleyen koruma yok** — test kullanıcıları ve `owner@kidspot.dev` canlıya yazılabilir. `services/api/src/database/seed.ts`
+- [x] **Bekleyen (pending) mekanlar detay sayfasından okunabiliyor** — onaylanmamış içerik public görünüyor. `services/api/src/modules/venues/venues.service.ts:273`
+- [x] **Seed'in prod'da çalışmasını engelleyen koruma yok** — test kullanıcıları ve `owner@kidspot.dev` canlıya yazılabilir. `services/api/src/database/seed.ts`
 - [ ] **30 günlük kalıcı silme (purge) işi yok** — `deletion_requests` yalnızca yazılıyor, okuyan yok (KVKK/GDPR madde 17). `services/api/src/modules/users/users.service.ts:112-153`
 - [ ] **Moderasyon/admin uçları yok** — `reports` tablosu hiç okunmuyor; `pending` yorumlar ve mekanlar için onay/ret yolu yok; rol atama yolu yok.
 - [ ] **Fotoğraf moderasyonu yok** — yorum fotoğrafları doğrudan public bucket'a gidiyor; çocuk yüzü tespiti/bulanıklaştırma ve fotoğraf şikâyeti yok (yol haritası §14 #7). `supabase/migrations/20261112000000_review_photos_bucket.sql`
@@ -26,16 +26,16 @@
 ## 🟠 Orta öncelik
 
 ### API
-- [ ] `trust proxy` ayarı yok — reverse proxy arkasında tüm istemciler tek IP sayılır, rate limit bozulur. `services/api/src/main.ts`
+- [x] `trust proxy` ayarı yok — reverse proxy arkasında tüm istemciler tek IP sayılır, rate limit bozulur. `services/api/src/main.ts`
 - [ ] Rate limit sayaçları bellekte — birden fazla instance'ta çalışmaz; Redis'e taşınmalı. `services/api/src/common/rate-limits.ts`
 - [ ] Redis ve Meilisearch container'ları açılıyor ama API kullanmıyor; `.env.example`'daki REDIS_URL/MEILI_* okunmuyor.
-- [ ] Yorum silinince fotoğrafları storage'da kalıyor (yetim dosya). `reviews.service.ts:303`
-- [ ] JWT `iss` (issuer) doğrulanmıyor. `supabase-jwt.service.ts:94`
-- [ ] `DEV_AUTH_BYPASS` yalnızca `NODE_ENV !== 'production'` ile korunuyor; prod'da NODE_ENV unutulursa kimlik taklidi açık kalır. `jwt-auth.guard.ts:23`
-- [ ] DB SSL doğrulaması kapalı (`rejectUnauthorized:false`). `database.service.ts:23`
+- [x] Yorum silinince fotoğrafları storage'da kalıyor (yetim dosya). `reviews.service.ts:303`
+- [x] JWT `iss` (issuer) doğrulanmıyor. `supabase-jwt.service.ts:94`
+- [x] `DEV_AUTH_BYPASS` yalnızca `NODE_ENV !== 'production'` ile korunuyor; prod'da NODE_ENV unutulursa kimlik taklidi açık kalır. `jwt-auth.guard.ts:23`
+- [x] DB SSL doğrulaması kapalı (`rejectUnauthorized:false`). `database.service.ts:23`
 - [ ] Mekan düzenleme sonrası yeniden moderasyon yok; her onboarded kullanıcı mekan oluşturabiliyor (spam riski).
-- [ ] Aynı kullanıcı aynı yorumu tekrar tekrar bildirebiliyor (unique kısıt yok).
-- [ ] Env doğrulama şeması yok (yalnızca DATABASE_URL kontrol ediliyor).
+- [x] Aynı kullanıcı aynı yorumu tekrar tekrar bildirebiliyor (unique kısıt yok).
+- [x] Env doğrulama şeması yok (yalnızca DATABASE_URL kontrol ediliyor).
 - [ ] Yapılandırılmış log, istek logu, metrik yok; Sentry yok.
 - [ ] İki ayrı migration kaynağı (`services/api/.../migrations` ve `supabase/migrations`) — şema kayması riski, CI'da migration kontrolü yok.
 - [ ] E-posta servisi yok (Resend planlanmıştı) — bildirim/moderasyon e-postaları gönderilemiyor.
@@ -68,7 +68,7 @@
 - [ ] OpenAPI/Swagger dokümantasyonu
 - [ ] PWA manifest, apple-touch-icon
 - [ ] Health check'in Redis/Meili'yi de kontrol etmesi
-- [ ] Kendi yorumunu "faydalı" işaretleme engeli
+- [x] Kendi yorumunu "faydalı" işaretleme engeli
 - [ ] Mobil: kullanılmayan bağımlılıklar (go_router, riverpod, supabase_flutter…), i18n, fiyat etiketi ham enum ("medium"), minSdk 28
 - [ ] Web: Türkçe sayfada "London'da" yerine "Londra'da"
 - [ ] Yasal metinlerin hukukçu tarafından gözden geçirilmesi (`[Şirket Unvanı]` alanları boş)

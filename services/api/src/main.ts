@@ -1,12 +1,29 @@
 import 'reflect-metadata';
-import { ValidationPipe } from '@nestjs/common';
+import { Logger, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
+import { parseTrustProxy, validateEnv } from './config/env';
+import { warnIfDevAuthBypass } from './modules/auth/jwt-auth.guard';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 
 async function bootstrap(): Promise<void> {
-  const app = await NestFactory.create(AppModule, { bufferLogs: true });
+  const envErrors = validateEnv(process.env);
+  if (envErrors.length > 0) {
+    throw new Error(`Invalid environment:\n - ${envErrors.join('\n - ')}`);
+  }
+
+  warnIfDevAuthBypass(process.env, new Logger('Bootstrap'));
+
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, { bufferLogs: true });
+
+  // Off unless TRUST_PROXY is set: otherwise X-Forwarded-For is spoofable.
+  const trustProxy = parseTrustProxy(process.env.TRUST_PROXY);
+  app.set('trust proxy', trustProxy);
+  if (trustProxy !== false) {
+    new Logger('Bootstrap').log(`trust proxy = ${String(trustProxy)}`);
+  }
 
   app.use(helmet());
   app.setGlobalPrefix('api/v1');
@@ -37,4 +54,8 @@ async function bootstrap(): Promise<void> {
   console.log(`[kidspot-api] listening on http://localhost:${port}/api/v1`);
 }
 
-void bootstrap();
+bootstrap().catch((error) => {
+  // eslint-disable-next-line no-console
+  console.error(error instanceof Error ? error.message : error);
+  process.exit(1);
+});
