@@ -1,5 +1,7 @@
 # KidSpot — MVP skeleton
 
+[![CI](https://github.com/Emir-001/kidspot/actions/workflows/ci.yml/badge.svg)](https://github.com/Emir-001/kidspot/actions/workflows/ci.yml)
+
 Kid-friendly venues discovery platform. This repository is the **Phase 1 MVP
 foundation** from the roadmap in `vault_obs/web.md`: working backend, database
 schema and a Flutter client shell — not yet a launched product.
@@ -244,6 +246,51 @@ protected endpoints before Supabase is wired up:
 curl -H "x-dev-user-id: 00000000-0000-4000-8000-000000000001" \
      http://localhost:3000/api/v1/users/me
 ```
+
+## CI
+
+[GitHub Actions](.github/workflows/ci.yml) runs on every push to `main` and on
+pull requests (older runs on the same ref are cancelled; no secrets needed):
+
+| Job | What it runs |
+|---|---|
+| `api` | shared-types build, API lint (`tsc --noEmit`), jest, `nest build` |
+| `api-db` | PostGIS service container: `db:migrate`, revert every migration (one `db:revert` per `.down.sql`), `db:migrate` again, `db:seed` — catches broken down migrations and schema drift |
+| `web` | ESLint + `tsc`, vitest, `next build` against an unreachable API (fallback data) and no Supabase env |
+| `mobile` | `flutter pub get`, `flutter analyze`, `flutter test` — only when `apps/mobile/**` changed |
+| `docker` | builds the API image (not pushed) |
+
+Only `services/api/src/database/migrations` is exercised; `supabase/migrations`
+is not applied in CI.
+
+## Deploy
+
+The API ships as a Docker image (`services/api/Dockerfile`, build context = repo root).
+It runs as the non-root `node` user, has a `HEALTHCHECK` on `/api/v1/health` and
+contains the compiled API plus production dependencies only (no seed, no dev tools).
+
+```bash
+docker build -f services/api/Dockerfile -t kidspot-api .
+
+# 1. apply migrations (idempotent; run on every release, before starting the new version)
+docker run --rm --env-file services/api/.env kidspot-api node dist/database/run-migrations.js up
+
+# 2. run the API on :3000
+docker run -d --env-file services/api/.env -p 3000:3000 kidspot-api
+```
+
+- **Env:** see `services/api/.env.example`. The image sets `NODE_ENV=production`,
+  where startup fails without `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`
+  and when `DEV_AUTH_BYPASS=true`. Set `DATABASE_URL` (plus `DATABASE_SSL*` for
+  managed databases) and `CORS_ORIGINS`. Do not bake `.env` files into the image
+  (`.dockerignore` excludes them); pass them at runtime.
+- **Rollback:** `... node dist/database/run-migrations.js down` reverts one migration per call.
+- **`TRUST_PROXY`:** behind a load balancer / reverse proxy set it to the number
+  of hops (usually `1`), otherwise every client shares the proxy's IP and rate
+  limiting breaks. Leave it unset when the container is exposed directly.
+- **Local try-out:** `docker compose -f infrastructure/docker-compose.yml --profile api up -d --build api`
+  starts the image next to the dev PostGIS in development mode (dev auth bypass).
+- **Seed:** `npm run db:seed` is not part of the image; it refuses non-local databases anyway.
 
 ## Schema decisions worth knowing
 

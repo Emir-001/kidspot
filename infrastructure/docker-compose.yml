@@ -45,6 +45,24 @@ services:
     volumes:
       - kidspot_meilidata:/meili_data
 
+  # Optional: the API image. `docker compose -f infrastructure/docker-compose.yml --profile api up -d --build api`
+  # Runs in development mode (dev auth bypass); for production set the env from services/api/.env.example.
+  api:
+    profiles: ['api']
+    build:
+      context: ..
+      dockerfile: services/api/Dockerfile
+    container_name: kidspot-api
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgres://kidspot:kidspot_dev_password@postgres:5432/kidspot
+      DEV_AUTH_BYPASS: 'true'
+    ports:
+      - '3000:3000'
+
 volumes:
   kidspot_pgdata:
   kidspot_redisdata:

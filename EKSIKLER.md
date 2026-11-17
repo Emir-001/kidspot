@@ -14,8 +14,8 @@
 - [ ] **Yaş politikası ile yol haritası çelişiyor** — kod 18+ yalnızca yetişkin; yol haritası §14 ebeveyn onayı akışı istiyor. Karar verilip yol haritası/gizlilik metni ona göre güncellenmeli.
 
 ### Altyapı
-- [ ] **CI yok** — `.github/` klasörü yok; lint/test/build hiçbir yerde otomatik çalışmıyor.
-- [ ] **API için Dockerfile / deploy tanımı yok** — yalnızca bağımlılık compose'u var.
+- [x] **CI yok** — `.github/workflows/ci.yml`: api/web lint+test+build, migration up/down/up + seed, mobile analyze+test, docker build.
+- [x] **API için Dockerfile / deploy tanımı yok** — `services/api/Dockerfile`, `.dockerignore`, compose `api` profili, README "Deploy".
 
 ### Ürün (MVP kapsamı)
 - [ ] **Şifremi unuttum / şifre sıfırlama yok.** `apps/web/src/components/auth/sign-in-form.tsx`
@@ -37,7 +37,7 @@
 - [x] Aynı kullanıcı aynı yorumu tekrar tekrar bildirebiliyor (unique kısıt yok).
 - [x] Env doğrulama şeması yok (yalnızca DATABASE_URL kontrol ediliyor).
 - [ ] Yapılandırılmış log, istek logu, metrik yok; Sentry yok.
-- [ ] İki ayrı migration kaynağı (`services/api/.../migrations` ve `supabase/migrations`) — şema kayması riski, CI'da migration kontrolü yok.
+- [ ] İki ayrı migration kaynağı (`services/api/.../migrations` ve `supabase/migrations`) — şema kayması riski, CI yalnızca API migration'larını up/down/up dener (`api-db` job'ı); `supabase/migrations` ve iki kaynak arası fark kontrolü yok.
 - [ ] E-posta servisi yok (Resend planlanmıştı) — bildirim/moderasyon e-postaları gönderilemiyor.
 - [ ] Push bildirimi (FCM) yok — MVP madde 8.
 - [ ] Mekan sahibi için onay/yayınlama akışı yok — `POST /venues` `pending` oluşturuyor ama hiçbir yol `published` yapmıyor.

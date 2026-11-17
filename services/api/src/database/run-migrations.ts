@@ -11,6 +11,7 @@ import { config as loadEnv } from 'dotenv';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Client } from 'pg';
+import { databaseSslConfig } from './ssl';
 
 loadEnv();
 
@@ -101,7 +102,7 @@ async function main(): Promise<void> {
     throw new Error('DATABASE_URL is not set. Copy services/api/.env.example to .env');
   }
 
-  const client = new Client({ connectionString });
+  const client = new Client({ connectionString, ssl: databaseSslConfig(process.env) });
   await client.connect();
   try {
     const direction = process.argv[2] ?? 'up';

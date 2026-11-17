@@ -1,0 +1,156 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: 22
+
+jobs:
+  api:
+    name: API (lint, test, build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - name: Build shared-types
+        run: npm run build --workspace @kidspot/shared-types
+      - name: Lint
+        run: npm run lint --workspace @kidspot/api
+      - name: Test
+        run: npm test --workspace @kidspot/api
+      - name: Build
+        run: npm run build --workspace @kidspot/api
+
+  api-db:
+    name: API migrations (up, down, up, seed)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: kidspot
+          POSTGRES_PASSWORD: kidspot_ci_password
+          POSTGRES_DB: kidspot
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U kidspot -d kidspot"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://kidspot:kidspot_ci_password@localhost:5432/kidspot
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - name: Migrate up
+        run: npm run db:migrate
+      - name: Revert every migration
+        # db:revert undoes ONE migration per call, so loop once per .down.sql file.
+        run: |
+          count=$(ls services/api/src/database/migrations/*.down.sql | wc -l)
+          echo "Reverting $count migrations"
+          for i in $(seq 1 "$count"); do
+            npm run db:revert
+          done
+          # One more revert must find nothing left to undo.
+          npm run db:revert | tee /dev/stderr | grep -q "Nothing to revert"
+      - name: Migrate up again
+        run: npm run db:migrate
+      - name: Seed
+        run: npm run db:seed
+
+  web:
+    name: Web (lint, test, build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # No API in CI: pages fall back to the built-in data. Supabase env is intentionally unset.
+      NEXT_PUBLIC_API_URL: http://127.0.0.1:9
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+      - run: npm ci
+      - name: Lint
+        run: npm run lint --workspace @kidspot/web
+      - name: Test
+        run: npm test --workspace @kidspot/web
+      - name: Build
+        run: npm run build --workspace @kidspot/web
+
+  changes:
+    name: Detect changed paths
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      mobile: ${{ steps.filter.outputs.mobile }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            mobile:
+              - 'apps/mobile/**'
+              - '.github/workflows/ci.yml'
+
+  mobile:
+    name: Mobile (analyze, test)
+    needs: changes
+    if: needs.changes.outputs.mobile == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+
+  docker:
+    name: API Docker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build (not pushed)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: services/api/Dockerfile
+          push: false
+          tags: kidspot-api:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
