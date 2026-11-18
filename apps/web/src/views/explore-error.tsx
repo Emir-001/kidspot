@@ -3,6 +3,7 @@
 import { CloudOff } from 'lucide-react';
 import { useEffect } from 'react';
 import { getDictionary, type Locale } from '@/i18n';
+import { reportError } from '@/lib/report-error';
 
 interface ExploreErrorProps {
   error: Error & { digest?: string };
@@ -15,6 +16,7 @@ export function ExploreError({ error, reset, locale }: ExploreErrorProps) {
 
   useEffect(() => {
     console.error(error);
+    reportError(error);
   }, [error]);
 
   return (

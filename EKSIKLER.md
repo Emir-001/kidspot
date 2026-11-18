@@ -47,8 +47,8 @@
 
 ### Web
 - [x] İngilizce yasal sayfalar yok (gizlilik/koşullar yalnızca TR). `/en/privacy` ve `/en/terms` eklendi (taslak; hukukçu gözden geçirmeli).
-- [ ] Analytics yok (PostHog/Mixpanel) — GO/NO-GO kararı için funnel ölçümü gerekiyor.
-- [ ] Hata izleme yok (yalnızca `console.error`).
+- [x] Analytics yok (PostHog/Mixpanel) — GO/NO-GO kararı için funnel ölçümü gerekiyor. PostHog (AB bölgesi) eklendi: yalnızca çerez onayı “Tümünü kabul et” ise, autocapture/replay kapalı, yalnızca açık olaylar (`src/lib/analytics.ts`). **Çalışması için `NEXT_PUBLIC_POSTHOG_KEY` gerekir** (yoksa tamamen kapalı); PostHog projesinde “Discard client IP data” açılmalı, saklama süresi 12 aya ayarlanmalı.
+- [x] Hata izleme yok (yalnızca `console.error`). `@sentry/nextjs` eklendi (çerezsiz, PII'siz; onaydan bağımsız çalışır). **Çalışması için `NEXT_PUBLIC_SENTRY_DSN` gerekir** (yoksa SDK yüklenmez); kaynak haritası yüklemesi için `SENTRY_AUTH_TOKEN`/`SENTRY_ORG`/`SENTRY_PROJECT` opsiyonel; Sentry projesinde “Prevent Storing of IP Addresses” açılmalı. Backend (`services/api`) hata izlemesi ayrı.
 - [x] `global-error.tsx` yok — root layout hataları için sayfa yok.
 - [x] Görseller `unoptimized` — Next image optimizasyonu kapalı. `venue-card.tsx:47` ve 3 yerde daha (yorum formundaki blob: önizleme düz `<img>` kaldı).
 - [x] Bekleme listesi formunda honeypot/captcha yok (yalnızca API rate limit). Honeypot + 2 sn minimum doldurma süresi eklendi; captcha yok.

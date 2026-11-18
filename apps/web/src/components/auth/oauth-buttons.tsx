@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import { getDictionary, type Locale } from '@/i18n';
 import { routes } from '@/i18n/routes';
+import { track } from '@/lib/analytics';
 import { withNext } from '@/lib/auth/next-path';
 import { enabledAuthProviders, type OAuthProvider } from '@/lib/auth/providers';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
@@ -71,6 +72,7 @@ export function OAuthButtons({
     if (!supabase || busy) return;
     setFailed(false);
     setBusy(provider);
+    track('oauth_clicked', { provider });
     try {
       const { error } = await supabase.auth.signInWithOAuth({
         provider,

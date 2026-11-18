@@ -127,7 +127,7 @@ export default function PrivacyPage() {
           GDPR m. 6/1-b).
         </li>
         <li>
-          <strong>Güvenlik, kötüye kullanımın önlenmesi ve içerik moderasyonu</strong>: meşru menfaat (KVKK m. 5/2-f;
+          <strong>Güvenlik, kötüye kullanımın önlenmesi, hata izleme ve içerik moderasyonu</strong>: meşru menfaat (KVKK m. 5/2-f;
           GDPR m. 6/1-f).
         </li>
         <li>
@@ -135,7 +135,7 @@ export default function PrivacyPage() {
           öngörülmesi ve hukuki yükümlülük (KVKK m. 5/2-a, ç; GDPR m. 6/1-c).
         </li>
         <li>
-          <strong>Duyurular ve isteğe bağlı analiz çerezleri</strong>: açık rıza (KVKK m. 5/1; GDPR m. 6/1-a).
+          <strong>Duyurular ve isteğe bağlı kullanım analitiği</strong>: açık rıza (KVKK m. 5/1; GDPR m. 6/1-a).
         </li>
       </ul>
 
@@ -158,7 +158,8 @@ export default function PrivacyPage() {
         (veri işleyenler), yalnızca hizmeti sunmak için gereken ölçüde ve veri işleme sözleşmeleri çerçevesinde
         paylaşırız. Bu tedarikçilerin bir kısmının sunucuları yurt dışında bulunabilir. Yurt dışına aktarımlar KVKK m. 9
         ve GDPR’ın V. Bölümü uyarınca yeterlilik kararı, standart sözleşme veya taahhütname gibi uygun güvenceler ile
-        yapılır. [Tedarikçi listesi ve aktarım mekanizmaları eklenecek.]
+        yapılır. Kullanım analitiği için PostHog (AB bölgesi, yalnızca açık rızanızla) ve hata izleme için Sentry
+        veri işleyen olarak kullanılır. [Tedarikçi listesi ve aktarım mekanizmaları eklenecek.]
       </p>
       <p>Yetkili kamu kurumlarının hukuka uygun talepleri dışında verilerinizi üçüncü kişilerle paylaşmayız.</p>
 
@@ -172,6 +173,10 @@ export default function PrivacyPage() {
         <li>
           Onay kayıtları: hesabınız açık kaldığı sürece ve sonrasında, olası uyuşmazlıklarda ispat için ilgili
           zamanaşımı süresince [süre eklenecek].
+        </li>
+        <li>
+          Kullanım analitiği olayları (yalnızca rızanızla): en fazla 12 ay. Hata raporları: en fazla 90 gün. Ayrıntılar{' '}
+          <a href="#cerezler">Çerezler</a> bölümünde.
         </li>
         <li>Sunucu ve güvenlik kayıtları: ilgili mevzuatta öngörülen süre boyunca [süre eklenecek].</li>
       </ul>
@@ -205,13 +210,59 @@ export default function PrivacyPage() {
           bağlantısını beklerken seçimleriniz yalnızca tarayıcınızın yerel deposunda en fazla 7 gün tutulur.
         </li>
         <li>
-          <strong>Analiz çerezleri (isteğe bağlı):</strong> Siteyi nasıl kullandığınızı anonim olarak ölçmemize yarar.
-          Yalnızca “Tümünü kabul et” seçeneğini işaretlerseniz kullanılır. Şu anda sitede analiz çerezi bulunmamaktadır.
+          <strong>Kullanım analitiği (isteğe bağlı):</strong> Siteyi nasıl kullandığınızı anonim olarak ölçmemize
+          yarar. Yalnızca “Tümünü kabul et” seçeneğini işaretlerseniz devreye girer; aşağıdaki{' '}
+          <a href="#analitik">Kullanım analitiği</a> bölümüne bakın.
         </li>
       </ul>
       <p>
         Tercihinizi istediğiniz zaman sayfanın altındaki “Çerez tercihleri” bağlantısından değiştirebilirsiniz. Reklam
         veya çapraz site izleme çerezi kullanmıyoruz.
+      </p>
+
+      <h3 id="analitik">Kullanım analitiği (PostHog, yalnızca açık rızayla)</h3>
+      <ul>
+        <li>
+          <strong>Sağlayıcı ve bölge:</strong> PostHog (veri işleyen); veriler Avrupa Birliği bölgesindeki
+          (eu.i.posthog.com) sunucularda tutulur.
+        </li>
+        <li>
+          <strong>Amaç:</strong> Hangi sayfaların kullanıldığını, aramaların ve formların kaç kez tamamlandığını
+          anlamak ve ürünü iyileştirmek. Reklam veya profil çıkarma amacı yoktur.
+        </li>
+        <li>
+          <strong>Hukuki sebep:</strong> açık rıza (KVKK m. 5/1; GDPR m. 6/1-a). “Tümünü kabul et” demediyseniz
+          PostHog yüklenmez, hiçbir istek gönderilmez.
+        </li>
+        <li>
+          <strong>Ne ölçülür:</strong> sayfa görüntüleme, arama ve filtre kullanımı (şehir, mekan türü gibi kategoriler;
+          yazdığınız arama metni veya konum koordinatları değil), mekan sayfası görüntüleme, bekleme listesi ve
+          üyelik adımlarının sonucu (sonuç türü; e-posta, ad, yaş veya doğum yılı değil), yorum gönderimi (durum ve
+          fotoğraf sayısı). Oturum kaydı, tıklama/yazı toplama ve ekran görüntüsü yoktur. Üye iseniz, olaylar yalnızca
+          kullanıcı numaranızın tuzlu tek yönlü özetiyle (hash) bağlanır; e-posta adresiniz hiçbir zaman gönderilmez.
+        </li>
+        <li>
+          <strong>Saklama:</strong> tarayıcınızda PostHog tanımlayıcısı yerel depolamada (<code>ph_…</code>) tutulur ve
+          çerez tercihiniz geçerli olduğu sürece (en fazla 6 ay) kalır. PostHog’taki olaylar en fazla 12 ay saklanır
+          [süre, PostHog proje ayarında yapılandırılıp hukukçu tarafından doğrulanacak].
+        </li>
+        <li>
+          <strong>Nasıl geri çekersiniz:</strong> sayfanın altındaki “Çerez tercihleri” bağlantısından “Tümünü reddet”
+          veya “Yalnızca zorunlu” seçin. Seçtiğiniz anda ölçüm durur ve tarayıcınızdaki PostHog verileri silinir.
+          Tarayıcınızın “Do Not Track” ayarına da uyarız.
+        </li>
+      </ul>
+
+      <h3 id="hata-izleme">Hata izleme (Sentry, çerezsiz)</h3>
+      <p>
+        Sitenin bozulduğu yerleri düzeltebilmek için Sentry ile teknik hata raporları topluyoruz. Bu hizmet{' '}
+        <strong>çerez veya yerel depolama kullanmaz</strong>, oturum kaydı almaz, kullanıcı kimliği ve IP adresi
+        göndermez; adreslerdeki konum, e-posta ve doğrulama kodu gibi parametreler, istek başlıkları ve çerezler
+        gönderilmeden önce temizlenir, yazdığınız metinler toplanmaz. Rapor yalnızca hata mesajı, hatanın oluştuğu kod
+        konumu, tarayıcı/cihaz türü ve sayfa adresinden ibarettir. Bu nedenle çerez rızasından bağımsız, siteyi güvenli
+        ve çalışır tutmaya yönelik <strong>meşru menfaatimize</strong> dayanır (KVKK m. 5/2-f; GDPR m. 6/1-f) ve
+        “Tümünü reddet” seçmiş olsanız da çalışır. Raporlar Sentry’de en fazla 90 gün saklanır. Bu işlemeye{' '}
+        <a href="mailto:kvkk@kidspot.example">kvkk@kidspot.example</a> adresine yazarak itiraz edebilirsiniz.
       </p>
 
       <h2 id="guvenlik">Güvenlik</h2>

@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { CircleAlert, CircleCheck, LoaderCircle } from 'lucide-react';
 import { getDictionary, type Locale, defaultLocale } from '@/i18n';
 import { routes } from '@/i18n/routes';
+import { track } from '@/lib/analytics';
 import {
   MIN_FILL_MS,
   hasErrors,
@@ -65,6 +66,10 @@ export function WaitlistForm({ cities, locale = defaultLocale, submit = submitWa
 
     setStatus({ kind: 'submitting' });
     const result = await submit({ email, city, consent }, locale);
+    track('waitlist_submitted', {
+      result: result.ok ? (result.alreadyRegistered ? 'duplicate' : 'success') : 'error',
+      hasCity: city.trim() !== '',
+    });
     setStatus({ kind: 'done', result });
     requestAnimationFrame(() => statusRef.current?.focus());
   };

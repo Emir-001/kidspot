@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { withSentryConfig } from '@sentry/nextjs/config';
 import type { NextConfig } from 'next';
 
 const isProd = process.env.NODE_ENV === 'production';
@@ -18,6 +19,13 @@ const siteUrl = parseUrl(process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3
 
 /** Map style, tiles, sprites and glyphs are all served from this host (see venue-map.tsx). */
 const MAP_HOST = 'https://tiles.openfreemap.org';
+
+/** Opt-in analytics: PostHog host (EU cloud by default), only when a key is configured. */
+const posthogOrigin = process.env.NEXT_PUBLIC_POSTHOG_KEY?.trim()
+  ? (parseUrl(process.env.NEXT_PUBLIC_POSTHOG_HOST)?.origin ?? 'https://eu.i.posthog.com')
+  : undefined;
+/** Error tracking: the DSN's ingest origin, only when a DSN is configured (URL.origin drops the public key). */
+const sentryOrigin = parseUrl(process.env.NEXT_PUBLIC_SENTRY_DSN)?.origin;
 
 const isLoopback = (url: URL | null) => url !== null && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
 
@@ -42,8 +50,8 @@ function contentSecurityPolicy(): string {
     // blob: = review photo previews; Supabase = uploaded photos; map host = tile/sprite images.
     'img-src': ["'self'", 'data:', 'blob:', supabase, MAP_HOST],
     'font-src': ["'self'", 'data:'],
-    // API + Supabase (auth, storage upload PUT) + map style/tile/glyph requests.
-    'connect-src': ["'self'", api, supabase, MAP_HOST, !isProd && 'ws:', !isProd && 'wss:'],
+    // API + Supabase (auth, storage upload PUT) + map style/tile/glyph requests + opt-in PostHog / Sentry ingest.
+    'connect-src': ["'self'", api, supabase, MAP_HOST, posthogOrigin, sentryOrigin, !isProd && 'ws:', !isProd && 'wss:'],
     // MapLibre runs its tile workers from a blob: URL.
     'worker-src': ["'self'", 'blob:'],
     'child-src': ["'self'", 'blob:'],
@@ -77,6 +85,8 @@ const nextConfig: NextConfig = {
     root: path.join(__dirname, '..', '..'),
   },
   outputFileTracingRoot: path.join(__dirname, '..', '..'),
+  // Sentry's environment name is not NEXT_PUBLIC_*, but the browser SDK needs it.
+  env: { NEXT_PUBLIC_SENTRY_ENVIRONMENT: process.env.SENTRY_ENVIRONMENT ?? '' },
   experimental: {
     // Turkish (`app/(tr)`) and English (`app/en`) have separate root layouts,
     // so unmatched URLs need a standalone 404 (`app/global-not-found.tsx`).
@@ -102,4 +112,23 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+/**
+ * Source map upload runs only when all three Sentry build variables are set;
+ * otherwise the plain config is exported and the build never contacts Sentry.
+ * Runtime error reporting is independent of this (see src/instrumentation*.ts).
+ */
+const uploadSourceMaps = Boolean(
+  process.env.SENTRY_AUTH_TOKEN?.trim() && process.env.SENTRY_ORG?.trim() && process.env.SENTRY_PROJECT?.trim(),
+);
+
+export default uploadSourceMaps
+  ? withSentryConfig(nextConfig, {
+      org: process.env.SENTRY_ORG,
+      project: process.env.SENTRY_PROJECT,
+      authToken: process.env.SENTRY_AUTH_TOKEN,
+      telemetry: false,
+      silent: !process.env.CI,
+      widenClientFileUpload: true,
+      sourcemaps: { deleteSourcemapsAfterUpload: true },
+    })
+  : nextConfig;

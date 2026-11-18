@@ -142,7 +142,7 @@ export default function PrivacyPageEn() {
           and legal obligation (KVKK Art. 5/2-a, ç; GDPR Art. 6(1)(c)).
         </li>
         <li>
-          <strong>Announcements and optional analytics cookies</strong>: explicit consent (KVKK Art. 5/1; GDPR Art.
+          <strong>Announcements and optional usage analytics</strong>: explicit consent (KVKK Art. 5/1; GDPR Art.
           6(1)(a)).
         </li>
       </ul>
@@ -165,7 +165,9 @@ export default function PrivacyPageEn() {
         and authentication services only to the extent needed to provide the service and under data processing
         agreements. Some of these providers may have servers abroad. Transfers abroad are made with appropriate
         safeguards such as an adequacy decision, standard contractual clauses or an undertaking, in accordance with
-        KVKK Art. 9 and Chapter V of the GDPR. [List of providers and transfer mechanisms to be added.]
+        KVKK Art. 9 and Chapter V of the GDPR. PostHog (EU region, only with your explicit consent) is used for usage
+        analytics and Sentry for error tracking, both as data processors. [List of providers and transfer mechanisms to
+        be added.]
       </p>
       <p>We do not share your data with third parties except for lawful requests from competent public authorities.</p>
 
@@ -179,6 +181,10 @@ export default function PrivacyPageEn() {
         <li>
           Consent records: while your account is open and afterwards for the relevant limitation period, to serve as
           evidence in possible disputes [period to be added].
+        </li>
+        <li>
+          Usage analytics events (only with your consent): at most 12 months. Error reports: at most 90 days. Details
+          in the <a href="#cookies">Cookies</a> section.
         </li>
         <li>Server and security logs: for the period required by the relevant legislation [period to be added].</li>
       </ul>
@@ -212,13 +218,59 @@ export default function PrivacyPageEn() {
           link during sign-up, your selections are kept only in your browser’s local storage for up to 7 days.
         </li>
         <li>
-          <strong>Analytics cookies (optional):</strong> used to measure anonymously how you use the site. They are used
-          only if you choose “Accept all”. There are currently no analytics cookies on the site.
+          <strong>Usage analytics (optional):</strong> used to measure anonymously how you use the site. It is active
+          only if you choose “Accept all”; see <a href="#analytics">Usage analytics</a> below.
         </li>
       </ul>
       <p>
         You can change your preference at any time via the “Cookie preferences” link at the bottom of the page. We do
         not use advertising or cross-site tracking cookies.
+      </p>
+
+      <h3 id="analytics">Usage analytics (PostHog, with explicit consent only)</h3>
+      <ul>
+        <li>
+          <strong>Provider and region:</strong> PostHog (data processor); data is kept on servers in the European Union
+          (eu.i.posthog.com).
+        </li>
+        <li>
+          <strong>Purpose:</strong> to understand which pages are used and how often searches and forms are completed,
+          so we can improve the product. No advertising or profiling.
+        </li>
+        <li>
+          <strong>Legal basis:</strong> explicit consent (KVKK Art. 5/1; GDPR Art. 6(1)(a)). Unless you choose “Accept
+          all”, PostHog is not loaded and no request is sent.
+        </li>
+        <li>
+          <strong>What is measured:</strong> page views, search and filter use (categories such as city and venue type;
+          not the text you type or your coordinates), venue page views, the outcome of waitlist and sign-up steps (the
+          kind of outcome; never your email, name, age or birth year) and review submissions (status and photo
+          count). There is no session recording, no click or keystroke capture and no screenshots. If you are a member,
+          events are linked only through a salted one-way hash of your user number; your email address is never sent.
+        </li>
+        <li>
+          <strong>Retention:</strong> PostHog stores an identifier in your browser’s local storage (<code>ph_…</code>)
+          for as long as your cookie choice is valid (at most 6 months). Events in PostHog are kept for at most 12
+          months [period to be set in the PostHog project and confirmed by counsel].
+        </li>
+        <li>
+          <strong>How to withdraw:</strong> use the “Cookie preferences” link at the bottom of the page and choose
+          “Reject all” or “Necessary only”. Measurement stops immediately and PostHog data in your browser is deleted.
+          We also honour your browser’s “Do Not Track” setting.
+        </li>
+      </ul>
+
+      <h3 id="error-tracking">Error tracking (Sentry, cookieless)</h3>
+      <p>
+        To fix the places where the site breaks we collect technical error reports with Sentry. This service{' '}
+        <strong>uses no cookies or local storage</strong>, records no sessions and sends no user ID or IP address;
+        parameters in addresses such as location, email and verification codes, request headers and cookies are removed
+        before anything is sent, and text you type is not collected. A report contains only the error message, where in
+        the code it happened, the browser/device type and the page address. It therefore does not depend on cookie
+        consent: it rests on our <strong>legitimate interest</strong> in keeping the site secure and working (KVKK Art.
+        5/2-f; GDPR Art. 6(1)(f)) and runs even if you chose “Reject all”. Reports are kept in Sentry for at most 90
+        days. You can object to this processing by writing to{' '}
+        <a href="mailto:kvkk@kidspot.example">kvkk@kidspot.example</a>.
       </p>
 
       <h2 id="security">Security</h2>

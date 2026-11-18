@@ -6,6 +6,7 @@ import { ImagePlus, Info, LoaderCircle, X } from 'lucide-react';
 import type { Review } from '@kidspot/shared-types';
 import { getDictionary, type Locale } from '@/i18n';
 import { AccountApiError, accountApi, uploadToSignedUrl, type AccountErrorKind } from '@/lib/account-api';
+import { track } from '@/lib/analytics';
 import { normalizeReview } from '@/lib/normalize';
 import {
   ACCEPTED_PHOTO_TYPES,
@@ -148,6 +149,7 @@ export function ReviewForm({ locale, venueId, existing, onSubmitted, onConflict,
         : await accountApi.createReview(venueId, body);
       const review = normalizeReview({ ...existing, ...body, ...(raw ?? {}) });
       setStatus({ kind: 'idle' });
+      track('review_submitted', { status: review.status === 'published' ? 'published' : 'pending', photoCount: urls.length });
       onSubmitted({ review, mode: existing ? 'updated' : 'created' });
     } catch (error) {
       const kind = error instanceof AccountApiError ? error.kind : 'server';

@@ -650,7 +650,7 @@ export const tr = {
   },
   cookies: {
     title: 'Çerez tercihleriniz',
-    body: 'Sitenin çalışması için zorunlu çerezler kullanırız. İzin verirseniz, siteyi iyileştirmek için anonim kullanım istatistikleri de toplayabiliriz. Tercihinizi istediğiniz zaman sayfanın altındaki “Çerez tercihleri” bağlantısından değiştirebilirsiniz.',
+    body: 'Sitenin çalışması için zorunlu çerezler kullanırız. “Tümünü kabul et” derseniz, siteyi iyileştirmek için PostHog (AB bölgesi) ile anonim kullanım istatistikleri de toplarız; reddederseniz hiçbir ölçüm yapılmaz. Çerezsiz ve kişisel veri içermeyen hata izleme her durumda çalışır. Tercihinizi istediğiniz zaman sayfanın altındaki “Çerez tercihleri” bağlantısından değiştirebilirsiniz.',
     policyLink: 'Çerezler hakkında',
     rejectAll: 'Tümünü reddet',
     necessaryOnly: 'Yalnızca zorunlu',

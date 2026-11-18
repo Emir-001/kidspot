@@ -3,6 +3,7 @@
 import { useEffect } from 'react';
 import { CircleAlert } from 'lucide-react';
 import { getDictionary, localeTags } from '@/i18n';
+import { reportError } from '@/lib/report-error';
 import './globals.css';
 
 /**
@@ -17,6 +18,7 @@ const en = getDictionary('en');
 export default function GlobalError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
   useEffect(() => {
     console.error(error);
+    reportError(error);
   }, [error]);
 
   return (

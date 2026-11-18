@@ -6,6 +6,7 @@ import { useId, useRef, useState, type FormEvent } from 'react';
 import { Eye, EyeOff, LoaderCircle } from 'lucide-react';
 import { getDictionary, type Locale } from '@/i18n';
 import { routes } from '@/i18n/routes';
+import { track } from '@/lib/analytics';
 import { syncProfile } from '@/lib/auth/complete';
 import { withNext } from '@/lib/auth/next-path';
 import {
@@ -49,6 +50,7 @@ export function SignUpForm({ locale, next }: { locale: Locale; next: string }) {
   const router = useRouter();
   const id = useId();
   const formRef = useRef<HTMLFormElement>(null);
+  const startedRef = useRef(false);
   const alertRef = useRef<HTMLDivElement>(null);
   const [values, setValues] = useState<SignUpValues>(EMPTY);
   const [errors, setErrors] = useState<SignUpErrors>({});
@@ -77,6 +79,7 @@ export function SignUpForm({ locale, next }: { locale: Locale; next: string }) {
     // Under 18: refuse before anything is sent or stored.
     if (!isOldEnough(Number(values.birthYear))) {
       setValues(EMPTY);
+      track('signup_underage');
       setStatus({ kind: 'underage' });
       return;
     }
@@ -106,13 +109,18 @@ export function SignUpForm({ locale, next }: { locale: Locale; next: string }) {
     if (result.data.session) {
       const outcome = await syncProfile(body);
       if (outcome.kind === 'ready') {
+        track('signup_completed');
         router.replace(next);
         router.refresh();
         return;
       }
-      if (outcome.kind === 'ageRestricted') return setStatus({ kind: 'underage' });
+      if (outcome.kind === 'ageRestricted') {
+        track('signup_underage');
+        return setStatus({ kind: 'underage' });
+      }
       return fail(outcome.kind === 'error' ? syncFailure(outcome.reason) : 'server');
     }
+    track('signup_completed');
     setStatus({ kind: 'checkEmail', email });
   };
 
@@ -134,7 +142,19 @@ export function SignUpForm({ locale, next }: { locale: Locale; next: string }) {
   const f = (name: string) => `${id}-${name}`;
 
   return (
-    <form ref={formRef} noValidate onSubmit={onSubmit} className="card space-y-5 p-5 sm:p-6" aria-busy={submitting}>
+    <form
+      ref={formRef}
+      noValidate
+      onSubmit={onSubmit}
+      onFocus={() => {
+        // First interaction with the form = sign-up started (once per mount).
+        if (startedRef.current) return;
+        startedRef.current = true;
+        track('signup_started');
+      }}
+      className="card space-y-5 p-5 sm:p-6"
+      aria-busy={submitting}
+    >
       {status.kind === 'error' && (
         <Notice tone="error" focusRef={alertRef}>
           {t.errors[status.reason]}

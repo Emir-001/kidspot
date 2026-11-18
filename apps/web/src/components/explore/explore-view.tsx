@@ -7,6 +7,7 @@ import { useMemo, useState, useSyncExternalStore, useTransition } from 'react';
 import { ChevronLeft, ChevronRight, List, Map as MapIcon, SearchX } from 'lucide-react';
 import { defaultLocale, getDictionary, type Locale } from '@/i18n';
 import { routes } from '@/i18n/routes';
+import { track } from '@/lib/analytics';
 import { exploreHref, type GeoPoint, type VenueFilters } from '@/lib/filters';
 import { formatPlace } from '@/lib/format';
 import type { WebVenueSummary } from '@/lib/types';
@@ -85,6 +86,10 @@ export function ExploreView({
 
   const navigate = (next: VenueFilters, { remountForm = false } = {}) => {
     const href = exploreHref(next, locale);
+    // Which filters are active, never their values (free-text query and coordinates stay private).
+    track('explore_filters_changed', {
+      filters: Object.entries(next).filter(([key, value]) => key !== 'page' && value !== undefined).map(([key]) => key),
+    });
     // Changes made outside the form (location) must remount it so its
     // uncontrolled fields and hidden lat/lng inputs reflect the new URL.
     setEmittedKey(remountForm ? null : href);

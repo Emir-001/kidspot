@@ -19,6 +19,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { Breadcrumbs } from '@/components/breadcrumbs';
+import { VenueViewTracker } from '@/components/analytics';
 import { JsonLd } from '@/components/json-ld';
 import { OpenNowBadge } from '@/components/open-now-badge';
 import { RatingSummary } from '@/components/rating';
@@ -134,6 +135,7 @@ export async function VenuePage({ locale, slug }: { locale: Locale; slug: string
   return (
     <article className="container-page py-8 sm:py-10">
       <JsonLd data={venueJsonLd(venue, reviews?.items ?? [], locale)} />
+      <VenueViewTracker venueType={venue.venueType} city={venue.citySlug} />
       <Breadcrumbs
         locale={locale}
         items={[

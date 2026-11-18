@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next';
 import { Inter } from 'next/font/google';
+import { AnalyticsProvider } from '@/components/analytics';
 import { CookieBanner } from '@/components/cookie-banner';
 import { SiteFooter } from '@/components/site-footer';
 import { SiteHeader } from '@/components/site-header';
@@ -71,6 +72,7 @@ export function RootShell({ locale, children }: { locale: Locale; children: Reac
         </main>
         <SiteFooter locale={locale} />
         <CookieBanner locale={locale} />
+        <AnalyticsProvider />
       </body>
     </html>
   );

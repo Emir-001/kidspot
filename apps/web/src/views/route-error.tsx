@@ -5,6 +5,7 @@ import { useEffect } from 'react';
 import { CircleAlert } from 'lucide-react';
 import { getDictionary, type Locale } from '@/i18n';
 import { routes } from '@/i18n/routes';
+import { reportError } from '@/lib/report-error';
 
 interface RouteErrorProps {
   error: Error & { digest?: string };
@@ -17,6 +18,7 @@ export function RouteError({ error, reset, locale }: RouteErrorProps) {
 
   useEffect(() => {
     console.error(error);
+    reportError(error);
   }, [error]);
 
   return (

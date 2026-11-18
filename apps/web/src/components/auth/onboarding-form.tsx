@@ -3,6 +3,7 @@
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { LoaderCircle } from 'lucide-react';
 import { getDictionary, type Locale } from '@/i18n';
+import { track } from '@/lib/analytics';
 import { signOutQuietly, syncProfile } from '@/lib/auth/complete';
 import { syncFailure, type AuthFormError } from '@/lib/auth/supabase-errors';
 import { buildSyncBody, isOldEnough, validateConsents, type ConsentValues, type SignUpErrors } from '@/lib/auth/signup';
@@ -51,8 +52,12 @@ export function OnboardingForm({ locale, onDone }: { locale: Locale; onDone: () 
     // API: it answers 403 `age_restricted` and deletes the account and its data.
     const underage = !isOldEnough(Number(values.birthYear));
     const outcome = await syncProfile(buildSyncBody(values, locale));
-    if (outcome.kind === 'ready') return onDone();
+    if (outcome.kind === 'ready') {
+      track('signup_completed');
+      return onDone();
+    }
     if (outcome.kind === 'ageRestricted' || underage) {
+      track('signup_underage');
       setValues(EMPTY);
       if (outcome.kind !== 'ageRestricted') await signOutQuietly();
       return setStatus('underage');

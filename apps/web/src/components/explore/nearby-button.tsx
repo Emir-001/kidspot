@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { CircleAlert, LoaderCircle, LocateFixed, X } from 'lucide-react';
 import { getDictionary, type Locale } from '@/i18n';
+import { track } from '@/lib/analytics';
 import { formatDistance } from '@/lib/format';
 import { NEARBY_RADIUS_METERS, roundCoordinate, type GeoPoint } from '@/lib/filters';
 
@@ -50,18 +51,21 @@ export function NearbyButton({ active, locale, onLocate, onClear, geolocation }:
   const locate = () => {
     if (status.kind === 'locating') return;
     if (typeof window !== 'undefined' && window.isSecureContext === false) {
+      track('near_me_used', { result: 'insecure' });
       setStatus({ kind: 'error', error: 'insecure' });
       return;
     }
     const geo =
       geolocation === undefined ? (typeof navigator !== 'undefined' ? navigator.geolocation : null) : geolocation;
     if (!geo) {
+      track('near_me_used', { result: 'unsupported' });
       setStatus({ kind: 'error', error: 'unsupported' });
       return;
     }
     setStatus({ kind: 'locating' });
     geo.getCurrentPosition(
       (position) => {
+        track('near_me_used', { result: 'granted' });
         setStatus({ kind: 'idle' });
         pendingFocus.current = true;
         onLocate({
@@ -69,7 +73,11 @@ export function NearbyButton({ active, locale, onLocate, onClear, geolocation }:
           lng: roundCoordinate(position.coords.longitude),
         });
       },
-      (error) => setStatus({ kind: 'error', error: errorFromCode(error.code) }),
+      (error) => {
+        const reason = errorFromCode(error.code);
+        track('near_me_used', { result: reason });
+        setStatus({ kind: 'error', error: reason });
+      },
       { enableHighAccuracy: false, timeout: 10_000, maximumAge: 300_000 },
     );
   };

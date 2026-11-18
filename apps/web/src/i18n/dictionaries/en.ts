@@ -640,7 +640,7 @@ export const en: Dictionary = {
   },
   cookies: {
     title: 'Your cookie preferences',
-    body: 'We use strictly necessary cookies to run the site. With your permission we may also collect anonymous usage statistics to improve it. You can change your choice at any time via “Cookie preferences” at the bottom of the page.',
+    body: 'We use strictly necessary cookies to run the site. If you choose “Accept all”, we also collect anonymous usage statistics with PostHog (EU region) to improve it; if you decline, nothing is measured. Cookieless error tracking without personal data runs either way. You can change your choice at any time via “Cookie preferences” at the bottom of the page.',
     policyLink: 'About cookies',
     rejectAll: 'Reject all',
     necessaryOnly: 'Necessary only',

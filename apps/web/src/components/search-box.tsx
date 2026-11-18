@@ -5,6 +5,7 @@ import type { FormEvent } from 'react';
 import { Search } from 'lucide-react';
 import { defaultLocale, getDictionary, type Locale } from '@/i18n';
 import { routes } from '@/i18n/routes';
+import { track } from '@/lib/analytics';
 import { exploreHref, parseFilters } from '@/lib/filters';
 import { VENUE_TYPES } from '@/lib/venue-meta';
 
@@ -23,7 +24,9 @@ export function SearchBox({ cities, locale = defaultLocale }: SearchBoxProps) {
 
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    router.push(exploreHref(parseFilters(new FormData(event.currentTarget)), locale));
+    const filters = parseFilters(new FormData(event.currentTarget));
+    track('search_submitted', { city: filters.city ?? 'all', type: filters.venueType ?? 'all' });
+    router.push(exploreHref(filters, locale));
   };
 
   return (
