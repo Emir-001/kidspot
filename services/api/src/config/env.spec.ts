@@ -65,3 +65,16 @@ describe('validateEnv', () => {
     });
   });
 });
+
+describe('validateEnv PURGE_JOB_ENABLED', () => {
+  const base = { DATABASE_URL: 'postgres://u:p@localhost:5432/db' };
+
+  it('true/false ve boş kabul edilir, diğer değerler reddedilir', () => {
+    expect(validateEnv({ ...base, PURGE_JOB_ENABLED: 'true' })).toEqual([]);
+    expect(validateEnv({ ...base, PURGE_JOB_ENABLED: 'false' })).toEqual([]);
+    expect(validateEnv(base)).toEqual([]);
+    expect(validateEnv({ ...base, PURGE_JOB_ENABLED: 'yes' })).toEqual([
+      'PURGE_JOB_ENABLED must be "true" or "false".',
+    ]);
+  });
+});

@@ -8,6 +8,23 @@ const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]', 'host.doc
  * `--allow-remote` is passed. Returns whether the target is remote.
  */
 export function assertSeedAllowed(env: Env, argv: string[]): { remote: boolean } {
+  return assertLocalOrAllowed(env, argv, 'seed', 'Demo data must not reach a real database.');
+}
+
+/**
+ * Same protection for one-off maintenance scripts (e.g. `admin:grant`): they
+ * only touch a local development database unless `--allow-remote` is passed.
+ */
+export function assertScriptAllowed(env: Env, argv: string[], what: string): { remote: boolean } {
+  return assertLocalOrAllowed(env, argv, what, 'This changes data in a real database.');
+}
+
+function assertLocalOrAllowed(
+  env: Env,
+  argv: string[],
+  what: string,
+  warning: string,
+): { remote: boolean } {
   let host: string;
   try {
     host = new URL(env.DATABASE_URL ?? '').hostname.toLowerCase();
@@ -18,9 +35,9 @@ export function assertSeedAllowed(env: Env, argv: string[]): { remote: boolean }
   const remote = env.NODE_ENV === 'production' || !LOCAL_HOSTS.has(host);
   if (remote && !argv.includes('--allow-remote')) {
     throw new Error(
-      `Refusing to seed: ${
+      `Refusing to ${what}: ${
         env.NODE_ENV === 'production' ? 'NODE_ENV=production' : `database host "${host}" is not local`
-      }. Demo data must not reach a real database. Re-run with --allow-remote if you are sure.`,
+      }. ${warning} Re-run with --allow-remote if you are sure.`,
     );
   }
   return { remote };

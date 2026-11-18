@@ -62,4 +62,28 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
       client.release();
     }
   }
+
+  /**
+   * Runs `fn` only if the session-level advisory lock `key` is free (several API
+   * instances / the purge CLI may run the same job). The lock lives on one
+   * dedicated connection and is released when `fn` ends. Returns null when the
+   * lock is held elsewhere.
+   */
+  async withAdvisoryLock<T>(key: number, fn: () => Promise<T>): Promise<{ result: T } | null> {
+    const client = await this.pool.connect();
+    try {
+      const { rows } = await client.query<{ locked: boolean }>(
+        'SELECT pg_try_advisory_lock($1) AS locked',
+        [key],
+      );
+      if (!rows[0]?.locked) return null;
+      try {
+        return { result: await fn() };
+      } finally {
+        await client.query('SELECT pg_advisory_unlock($1)', [key]);
+      }
+    } finally {
+      client.release();
+    }
+  }
 }

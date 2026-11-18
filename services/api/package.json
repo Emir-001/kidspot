@@ -12,7 +12,9 @@
     "test": "jest --passWithNoTests",
     "migration:run": "ts-node -r tsconfig-paths/register src/database/run-migrations.ts up",
     "migration:revert": "ts-node -r tsconfig-paths/register src/database/run-migrations.ts down",
-    "seed": "ts-node -r tsconfig-paths/register src/database/seed.ts"
+    "seed": "ts-node -r tsconfig-paths/register src/database/seed.ts",
+    "admin:grant": "ts-node -r tsconfig-paths/register src/database/grant-admin.ts",
+    "purge:deletions": "ts-node -r tsconfig-paths/register src/modules/purge/purge.cli.ts"
   },
   "dependencies": {
     "@kidspot/shared-types": "*",
@@ -20,6 +22,7 @@
     "@nestjs/config": "^4.0.0",
     "@nestjs/core": "^11.0.0",
     "@nestjs/platform-express": "^11.0.0",
+    "@nestjs/schedule": "^12.0.4",
     "@nestjs/throttler": "^6.7.1",
     "@supabase/supabase-js": "^2.119.0",
     "class-transformer": "^0.5.1",

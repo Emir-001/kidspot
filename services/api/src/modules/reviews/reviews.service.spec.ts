@@ -96,12 +96,20 @@ describe('ReviewsService.create', () => {
   const VENUE_ID = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
   const clean = 'Harika bir mekan, çocuklar çok eğlendi ve personel ilgiliydi.';
 
+  /** `insert` answers the INSERT INTO reviews statement; every other statement inside the transaction returns an empty review row. */
   function createSetup(insert: () => Promise<unknown>) {
     const query = jest.fn(async (sql: string, _params?: unknown[]) => {
       if (sql.startsWith('SELECT id FROM venues')) return { rowCount: 1, rows: [{ id: VENUE_ID }] };
       return insert();
     });
-    return { query, ...setup(query) };
+    const clientQuery = jest.fn(async (sql: string, _params?: unknown[]) => {
+      if (sql.includes('INSERT INTO reviews')) return insert();
+      return { rowCount: 1, rows: [{ id: REVIEW_ID, photo_items: [], status: 'published' }] };
+    });
+    const transaction = jest.fn(async (fn: (c: { query: typeof clientQuery }) => Promise<unknown>) =>
+      fn({ query: clientQuery }),
+    );
+    return { query, clientQuery, ...setup(query, transaction) };
   }
 
   it('aynı mekana ikinci yorum 409 review_exists döner (unique ihlali)', async () => {
@@ -119,12 +127,33 @@ describe('ReviewsService.create', () => {
     [clean, 'published'],
     ['Detaylar için https://ornek.com sitesine bakın, çok güzel.', 'pending'],
   ])('moderasyon sonucunu status olarak yazar: %s → %s', async (comment, status) => {
-    const { service, query } = createSetup(async () => ({ rowCount: 1, rows: [{ status }] }));
+    const { service, clientQuery } = createSetup(async () => ({ rowCount: 1, rows: [{ id: REVIEW_ID }] }));
 
     await service.create(user, VENUE_ID, { overallRating: 4, comment });
 
-    const insertCall = query.mock.calls.find(([sql]) => String(sql).includes('INSERT INTO reviews'));
-    expect(insertCall?.[1]?.[9]).toBe(status);
+    const insertCall = clientQuery.mock.calls.find(([sql]) => String(sql).includes('INSERT INTO reviews'));
+    expect(insertCall?.[1]?.[8]).toBe(status);
+    expect(insertCall?.[1]?.[9]).toBe(status === 'pending' ? 'link' : null);
+  });
+
+  it('yeni fotoğraflar pending olarak eklenir', async () => {
+    const SUPABASE_URL = 'http://127.0.0.1:54321';
+    const original = process.env.SUPABASE_URL;
+    process.env.SUPABASE_URL = SUPABASE_URL;
+    try {
+      const path = `${user.id}/${VENUE_ID}/00000001-0000-4000-8000-000000000000.png`;
+      const url = `${SUPABASE_URL}/storage/v1/object/public/review-photos/${path}`;
+      const { service, clientQuery } = createSetup(async () => ({ rowCount: 1, rows: [{ id: REVIEW_ID }] }));
+
+      await service.create(user, VENUE_ID, { overallRating: 4, comment: clean, photos: [url] });
+
+      const photoCall = clientQuery.mock.calls.find(([sql]) => String(sql).includes('INSERT INTO review_photos'));
+      expect(String(photoCall?.[0])).toContain("'pending'");
+      expect(photoCall?.[1]).toEqual([REVIEW_ID, user.id, [path], [url], [0]]);
+    } finally {
+      if (original === undefined) delete process.env.SUPABASE_URL;
+      else process.env.SUPABASE_URL = original;
+    }
   });
 
   it('whitelist dışı foto URL 400 invalid_photo_url döner ve insert yapılmaz', async () => {

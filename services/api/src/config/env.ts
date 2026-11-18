@@ -33,6 +33,11 @@ export function validateEnv(env: Env): string[] {
     errors.push('DATABASE_SSL_REJECT_UNAUTHORIZED must be "true" or "false".');
   }
 
+  const purge = env.PURGE_JOB_ENABLED;
+  if (present('PURGE_JOB_ENABLED') && purge !== 'true' && purge !== 'false') {
+    errors.push('PURGE_JOB_ENABLED must be "true" or "false".');
+  }
+
   if (env.NODE_ENV === 'production') {
     if (env.DEV_AUTH_BYPASS === 'true') {
       errors.push('DEV_AUTH_BYPASS=true is not allowed when NODE_ENV=production.');

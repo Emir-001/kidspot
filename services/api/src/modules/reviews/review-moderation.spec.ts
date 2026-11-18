@@ -1,4 +1,4 @@
-import { moderateReviewText } from './review-moderation';
+import { moderateReviewText, primaryModerationReason } from './review-moderation';
 
 describe('moderateReviewText', () => {
   it.each([
@@ -35,5 +35,15 @@ describe('moderateReviewText', () => {
     expect(moderateReviewText('Giriş 150 TL, açılış 09:00, 12.11.2026 tarihinde gittik.').status).toBe(
       'published',
     );
+  });
+});
+
+describe('primaryModerationReason', () => {
+  it('link > contact > profanity, boşsa null', () => {
+    expect(primaryModerationReason(['profanity', 'link'])).toBe('link');
+    expect(primaryModerationReason(['profanity', 'email'])).toBe('contact');
+    expect(primaryModerationReason(['phone'])).toBe('contact');
+    expect(primaryModerationReason(['profanity'])).toBe('profanity');
+    expect(primaryModerationReason([])).toBeNull();
   });
 });

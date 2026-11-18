@@ -129,11 +129,24 @@ export interface Review {
   funRating: number | null;
   safetyRating: number | null;
   comment: string | null;
+  /**
+   * Public lists: approved photos only. The author's own views (`GET /users/me/reviews`,
+   * POST/PATCH responses) also include their `pending` photos (never `rejected` ones).
+   */
   photos: string[];
+  /** Same photos with ids (for `POST /review-photos/:id/report`) and moderation status. */
+  photoItems?: ReviewPhotoItem[];
   visitDate: string | null;
   helpfulCount: number;
   status: ReviewStatus;
   createdAt: string;
+}
+
+/** `rejected` only appears in the author's own views (the object is deleted). */
+export interface ReviewPhotoItem {
+  id: string;
+  url: string;
+  status: ModerationStatus;
 }
 
 export interface Paginated<T> {
@@ -164,6 +177,11 @@ export interface ApiError {
  * - `review_exists` (409): one review per venue; edit with PATCH /reviews/:id.
  * - `invalid_photo_url` (400): photos[] must come from POST /uploads/review-photo.
  * - `supabase_unavailable` (503) / `storage_unavailable` (502): server-side Supabase problem.
+ * - `admin_required` (403, every `/admin/*` route): caller is not an onboarded admin.
+ * - `cannot_change_own_role` (403, `POST /admin/users/:id/role`).
+ * - `photo_rejected` (409, photo decision): a rejected photo was deleted and cannot be approved.
+ * - `report_closed` (409, report resolve): the report is already resolved/dismissed.
+ * - `already_reported` (409, review/photo report): the caller already reported this target.
  */
 export type ApiErrorCode =
   | 'age_restricted'
@@ -175,7 +193,12 @@ export type ApiErrorCode =
   | 'review_exists'
   | 'invalid_photo_url'
   | 'supabase_unavailable'
-  | 'storage_unavailable';
+  | 'storage_unavailable'
+  | 'admin_required'
+  | 'cannot_change_own_role'
+  | 'photo_rejected'
+  | 'report_closed'
+  | 'already_reported';
 
 export interface VenueSearchQuery {
   q?: string;
@@ -348,4 +371,119 @@ export interface WaitlistEntry {
   city: string | null;
   locale: string | null;
   createdAt: string;
+}
+
+// ── Admin / moderation (`/api/v1/admin/*`, onboarded role='admin' only) ──────
+
+/** `GET /admin/moderation/summary` */
+export interface AdminModerationSummary {
+  pendingReviews: number;
+  pendingPhotos: number;
+  pendingVenues: number;
+  openReports: number;
+}
+
+export interface AdminPhoto {
+  id: string;
+  reviewId: string;
+  venueName: string;
+  venueSlug: string;
+  /** Viewable by admins (the review-photos bucket is public). */
+  url: string;
+  status: ModerationStatus;
+  createdAt: string;
+}
+
+/** Why automatic moderation held a review back (`null`: not held by it). */
+export type ReviewModerationReason = 'link' | 'contact' | 'profanity';
+
+export interface AdminReview {
+  id: string;
+  venueId: string;
+  venueName: string;
+  venueSlug: string;
+  userId: string;
+  authorName: string;
+  overallRating: number;
+  comment: string | null;
+  /** Every photo of the review, whatever its status. */
+  photos: AdminPhoto[];
+  status: ReviewStatus;
+  moderationReason: ReviewModerationReason | null;
+  /** All reports ever filed against the review (open or closed). */
+  reportCount: number;
+  createdAt: string;
+}
+
+export interface AdminVenue {
+  id: string;
+  slug: string;
+  name: string;
+  city: string;
+  district: string | null;
+  venueType: VenueType;
+  status: VenueStatus;
+  ownerUserId: string | null;
+  ownerDisplayName: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type ReportTargetType = 'review' | 'photo' | 'venue';
+export type ReportStatus = 'open' | 'resolved' | 'dismissed';
+
+export interface AdminReport {
+  id: string;
+  targetType: ReportTargetType;
+  targetId: string;
+  reason: 'spam' | 'offensive' | 'child_safety' | 'inaccurate' | 'other';
+  details: string | null;
+  status: ReportStatus;
+  /** null after the reporter's account was purged. */
+  reporterId: string | null;
+  createdAt: string;
+  /** null when the target no longer exists. `url`: web path (`/mekan/<slug>`) or the photo URL. */
+  target: { title: string; url: string | null; status: string } | null;
+}
+
+/** `POST /admin/reviews/:id/decision` body: approve → published, reject → rejected. */
+export interface AdminReviewDecisionInput {
+  decision: 'approve' | 'reject';
+  note?: string;
+}
+
+/** `POST /admin/photos/:id/decision` body: reject also deletes the storage object. */
+export interface AdminPhotoDecisionInput {
+  decision: 'approve' | 'reject';
+  note?: string;
+}
+
+/** `POST /admin/venues/:id/decision` body: publish → published, suspend → suspended, reject → draft. */
+export interface AdminVenueDecisionInput {
+  decision: 'publish' | 'reject' | 'suspend';
+  note?: string;
+}
+
+/** `POST /admin/reports/:id/resolve` body. */
+export interface AdminResolveReportInput {
+  action: 'dismiss' | 'remove_content';
+  note?: string;
+}
+
+/** `POST /admin/users/:id/role` body / response. An admin cannot change their own role. */
+export interface AdminSetRoleInput {
+  role: UserRole;
+}
+
+export interface AdminUserRole {
+  id: string;
+  email: string;
+  displayName: string | null;
+  role: UserRole;
+}
+
+/** `POST /review-photos/:id/report` body (same as the review report). */
+export interface ReportPhotoInput {
+  reason: 'spam' | 'offensive' | 'child_safety' | 'inaccurate' | 'other';
+  details?: string;
 }

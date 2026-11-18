@@ -7,9 +7,10 @@
 ### Yasal ve güvenlik
 - [x] **Bekleyen (pending) mekanlar detay sayfasından okunabiliyor** — onaylanmamış içerik public görünüyor. `services/api/src/modules/venues/venues.service.ts:273`
 - [x] **Seed'in prod'da çalışmasını engelleyen koruma yok** — test kullanıcıları ve `owner@kidspot.dev` canlıya yazılabilir. `services/api/src/database/seed.ts`
-- [ ] **30 günlük kalıcı silme (purge) işi yok** — `deletion_requests` yalnızca yazılıyor, okuyan yok (KVKK/GDPR madde 17). `services/api/src/modules/users/users.service.ts:112-153`
-- [ ] **Moderasyon/admin uçları yok** — `reports` tablosu hiç okunmuyor; `pending` yorumlar ve mekanlar için onay/ret yolu yok; rol atama yolu yok.
-- [ ] **Fotoğraf moderasyonu yok** — yorum fotoğrafları doğrudan public bucket'a gidiyor; çocuk yüzü tespiti/bulanıklaştırma ve fotoğraf şikâyeti yok (yol haritası §14 #7). `supabase/migrations/20261112000000_review_photos_bucket.sql`
+- [x] **30 günlük kalıcı silme (purge) işi yok** — `deletion_requests` yalnızca yazılıyor, okuyan yok (KVKK/GDPR madde 17). Eklendi: `npm run purge:deletions` CLI + günlük cron (`PURGE_JOB_ENABLED`, advisory lock); storage → auth → `users` hard delete, yarım kalanlar tekrar denenir; istek satırı denetim izi olarak kalır (migration 013). `services/api/src/modules/purge/`
+- [x] **Moderasyon/admin uçları yok** — `reports` tablosu hiç okunmuyor; `pending` yorumlar ve mekanlar için onay/ret yolu yok; rol atama yolu yok. Eklendi: `/admin/*` (özet, yorum/foto/mekan kararları, rapor çözme, rol atama), `moderation_actions` denetim tablosu, `npm run admin:grant`. `services/api/src/modules/admin/`
+- [x] **Fotoğraf moderasyonu yok** — manuel kuyruk eklendi: foto başına durum (`review_photos`, yeni foto `pending`), public uçlar yalnızca `approved` döner, admin onay/ret (ret → storage'dan silinir), `POST /review-photos/:id/report` ile foto şikâyeti. Çocuk yüzü otomatik tespiti ayrı madde olarak aşağıda açık.
+- [ ] **Yorum fotoğraflarında otomatik çocuk yüzü tespiti/bulanıklaştırma yok** — yalnızca manuel kuyruk var (yol haritası §14 #7). Ayrıca `review-photos` bucket'ı public: onay beklerken URL'yi bilen açabilir (tahmin edilemez UUID yolu tek koruma); private bucket + imzalı URL değerlendirilmeli. `supabase/migrations/20261112000000_review_photos_bucket.sql`
 - [x] **Web'de güvenlik başlıkları yok** — CSP, HSTS (yalnızca prod), X-Frame-Options, X-Content-Type-Options, Referrer-Policy, Permissions-Policy `apps/web/next.config.ts` içinde eklendi. Not: sayfalar statik olduğundan nonce yok; `script-src` `'unsafe-inline'` içeriyor (gerekçe config'de yorumlu).
 - [ ] **Yaş politikası ile yol haritası çelişiyor** — kod 18+ yalnızca yetişkin; yol haritası §14 ebeveyn onayı akışı istiyor. Karar verilip yol haritası/gizlilik metni ona göre güncellenmeli.
 
@@ -40,7 +41,7 @@
 - [ ] İki ayrı migration kaynağı (`services/api/.../migrations` ve `supabase/migrations`) — şema kayması riski, CI yalnızca API migration'larını up/down/up dener (`api-db` job'ı); `supabase/migrations` ve iki kaynak arası fark kontrolü yok.
 - [ ] E-posta servisi yok (Resend planlanmıştı) — bildirim/moderasyon e-postaları gönderilemiyor.
 - [ ] Push bildirimi (FCM) yok — MVP madde 8.
-- [ ] Mekan sahibi için onay/yayınlama akışı yok — `POST /venues` `pending` oluşturuyor ama hiçbir yol `published` yapmıyor.
+- [x] Mekan sahibi için onay/yayınlama akışı yok — `POST /admin/venues/:id/decision` (`publish`/`reject`→`draft`/`suspend`) ile kapatıldı. Not: `draft`'a çevrilen mekanı sahibinin yeniden onaya göndereceği bir uç henüz yok.
 
 ### Web
 - [x] İngilizce yasal sayfalar yok (gizlilik/koşullar yalnızca TR). `/en/privacy` ve `/en/terms` eklendi (taslak; hukukçu gözden geçirmeli).

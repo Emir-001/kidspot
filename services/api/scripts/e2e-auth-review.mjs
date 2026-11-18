@@ -415,6 +415,8 @@ async function main() {
       created.reportTargetIds,
       ids,
     ]);
+    // deletion_requests.user_id has no FK since migration 013, so the request rows are removed explicitly.
+    await db.query('DELETE FROM deletion_requests WHERE user_id = ANY($1::uuid[])', [ids]);
     const removed = await db.query('DELETE FROM users WHERE id = ANY($1::uuid[])', [ids]);
     if (created.venueIds.length) {
       await db.query('DELETE FROM venues WHERE id = ANY($1::uuid[])', [created.venueIds]);
@@ -434,7 +436,7 @@ async function main() {
       }).catch(() => undefined);
     }
     console.log(
-      `cleanup: ${removed.rowCount} profile row(s) hard-deleted (cascade: reviews, consents, deletion_requests), ` +
+      `cleanup: ${removed.rowCount} profile row(s) hard-deleted (cascade: reviews, consents), ` +
         `${created.storagePaths.length} storage object(s), ${created.authUserIds.length} auth user(s), ${created.mailIds.length} mail(s)`,
     );
   }

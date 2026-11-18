@@ -68,3 +68,15 @@ export function moderateReviewText(text: string | null | undefined): ModerationR
   }
   return { status: reasons.length > 0 ? 'pending' : 'published', reasons };
 }
+
+export type StoredModerationReason = 'link' | 'contact' | 'profanity';
+
+/** Single reason stored on the review (`reviews.moderation_reason`): link > contact > profanity. */
+export function primaryModerationReason(
+  reasons: readonly ModerationReason[],
+): StoredModerationReason | null {
+  if (reasons.includes('link')) return 'link';
+  if (reasons.includes('email') || reasons.includes('phone')) return 'contact';
+  if (reasons.includes('profanity')) return 'profanity';
+  return null;
+}

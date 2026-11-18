@@ -108,6 +108,8 @@ flutter run --dart-define=API_BASE_URL=http://10.0.2.2:3000/api/v1
 | POST | `/uploads/review-photo` | ✅ | `{ venueId, contentType }` → signed upload URL + `publicUrl` (JPEG/PNG/WebP, 5 MB); 10/min per IP |
 | POST | `/reviews/:id/helpful` | ✅ | Idempotent helpful vote; 404 for unknown **or unpublished** reviews |
 | POST | `/reviews/:id/report` | ✅ | Moderation queue; 10/min per IP |
+| POST | `/review-photos/:id/report` | ✅ | Report an approved review photo; 10/min per IP |
+| GET/POST | `/admin/*` | ✅ admin | Moderation (reviews, photos, venues, reports) and role assignment — see [Moderasyon](#moderasyon) |
 | GET | `/search?q=` | — | Ranked full-text search |
 | POST | `/waitlist` | — | `{ email, city?, locale?, consent: true }` → 201; duplicate email → 409; 5/min per IP |
 
@@ -292,6 +294,68 @@ docker run -d --env-file services/api/.env -p 3000:3000 kidspot-api
   starts the image next to the dev PostGIS in development mode (dev auth bypass).
 - **Seed:** `npm run db:seed` is not part of the image; it refuses non-local databases anyway.
 
+## Moderasyon
+
+Admin uçları `/api/v1/admin/*` altındadır. Hepsi Bearer ister; çağıran **onboarded** olmalı ve
+`users.role = 'admin'` olmalı (rol her istekte veritabanından okunur, token'dan değil), aksi halde
+`403 { code: 'admin_required' }`. Liste uçları `{ items, page, limit, total, hasMore }` döner (`?page&limit`).
+Her karar `moderation_actions` tablosuna (admin, hedef, aksiyon, not, zaman) yazılır.
+
+| Method | Path | Notlar |
+|---|---|---|
+| GET | `/admin/moderation/summary` | `{ pendingReviews, pendingPhotos, pendingVenues, openReports }` |
+| GET | `/admin/reviews?status=pending\|published\|rejected` | Varsayılan `pending`; `moderationReason` = `link`/`contact`/`profanity`/`null`, `reportCount`, fotoğraflar |
+| POST | `/admin/reviews/:id/decision` | `{ decision: 'approve'\|'reject', note? }` → `published`/`rejected`; puan aggregate'leri trigger ile güncellenir |
+| GET | `/admin/photos?status=pending\|approved\|rejected` | Varsayılan `pending` |
+| POST | `/admin/photos/:id/decision` | `{ decision: 'approve'\|'reject' }`; `reject` → storage objesi silinir (silinmiş foto tekrar onaylanamaz: 409 `photo_rejected`) |
+| GET | `/admin/venues?status=pending\|published\|suspended\|draft` | Varsayılan `pending` |
+| POST | `/admin/venues/:id/decision` | `{ decision: 'publish'\|'reject'\|'suspend', note? }`; `reject` → `draft` (şemada `rejected` yok; mekan sahibine döner, public'te 404) |
+| GET | `/admin/reports?status=open\|resolved\|dismissed` | Varsayılan `open`; `target: { title, url, status } \| null` (mekan/yorum için web yolu `/mekan/<slug>`, foto için foto URL'si) |
+| POST | `/admin/reports/:id/resolve` | `{ action: 'dismiss'\|'remove_content', note? }`; `remove_content` yorumu `rejected`, fotoyu `rejected`+siler, mekanı `suspended` yapar ve aynı hedefin diğer açık raporlarını `resolved` yapar; kapalı rapor → 409 `report_closed` |
+| POST | `/admin/users/:id/role` | `{ role: 'parent'\|'venue_owner'\|'admin' }`; admin kendi rolünü değiştiremez (403 `cannot_change_own_role`) |
+| POST | `/review-photos/:id/report` | Kullanıcı: yayındaki (approved) fotoğrafı bildir; 409 `already_reported`; 10/min per IP |
+
+**İlk admin:** hesap kaydolup onboarding'i tamamladıktan sonra
+`npm run admin:grant --workspace @kidspot/api -- <email>`. Seed gibi uzak veritabanına karşı korumalıdır
+(`NODE_ENV=production` veya yerel olmayan `DATABASE_URL` → `--allow-remote` gerekir). Sonraki adminler
+`POST /admin/users/:id/role` ile atanır.
+
+**Yorum fotoğrafları:** her fotoğrafın durumu vardır (`review_photos.status`: `pending` → `approved`/`rejected`).
+Yeni yüklenen fotoğraflar `pending` başlar; **public uçlar (`GET /venues/:id/reviews`) yalnızca `approved`
+fotoğrafları** döner. Yazar kendi `/users/me/reviews` ve yorum oluşturma/güncelleme yanıtlarında kendi
+fotoğraflarını durumlarıyla görür. Yorum yanıtlarına eklenen `photoItems: [{ id, url, status }]`
+fotoğraf şikâyeti için `id` sağlar; `photos: string[]` aynen durur. `POST /venues/:id/reviews` ve
+`PATCH /reviews/:id` sözleşmesi (`photos`: `publicUrl` listesi) değişmedi. Mevcut `reviews.photos[]`
+verisi migration 011 ile `approved` olarak taşındı; sütun artık okunmuyor/yazılmıyor (ileride düşürülecek).
+
+> **Risk — public bucket:** `review-photos` bucket'ı public kalır; onay beklerken bile objenin
+> URL'si bilinirse açılabilir. URL'ler tahmin edilemez (`<userId>/<venueId>/<uuid>.<ext>`) ve public
+> API'ler onaylanmamış URL'yi vermez, ama bu bir erişim kontrolü değil, belirsizlik yoluyla güvenliktir
+> (security by obscurity). Sertleştirmek için bucket'ı private yapıp admin ve yayındaki fotoğraflar için
+> imzalı URL üretmek gerekir. Çocuk yüzü otomatik tespiti/bulanıklaştırma yoktur; yalnızca manuel kuyruk vardır.
+
+## Purge (kalıcı silme)
+
+`DELETE /users/me` hesabı hemen soft-delete eder ve `deletion_requests` kaydı açar (30 gün sonra vadesi
+gelir). Purge işi vadesi gelen (`scheduled_for <= now()`, `processed_at IS NULL`) kayıtlar için sırayla:
+kullanıcının `review-photos/<userId>/` klasörünü siler → Supabase auth kullanıcısını siler (yoksa
+başarılı sayılır) → `users` satırını hard delete eder (yorumlar, oylar, rızalar, foto satırları cascade;
+`reports`/`venues`/`moderation_actions` referansları `NULL` olur) → isteği `processed_at` ile işaretler.
+Storage veya auth silme başarısız olursa `users` satırına dokunulmaz, istek açık kalır (`attempts`,
+`last_error`) ve sonraki çalışmada tekrar denenir; her adım idempotenttir.
+
+`deletion_requests.user_id` artık FK değildir (migration 013): kullanıcı silinince istek satırı da
+gitmesin, "silme yapıldı" kaydı (yalnızca opak UUID + tarihler) denetim izi olarak kalsın.
+
+Çalıştırma:
+
+- **CLI:** `npm run purge:deletions --workspace @kidspot/api` (`DATABASE_URL`, `SUPABASE_URL`,
+  `SUPABASE_SERVICE_ROLE_KEY` gerekir; bir istek eksik kalırsa çıkış kodu 1). Docker imajında:
+  `node dist/modules/purge/purge.cli.js`.
+- **Zamanlanmış iş:** API içinde her gün 03:30 (`@nestjs/schedule`). `PURGE_JOB_ENABLED=true|false`;
+  verilmezse `NODE_ENV=production` iken açık, diğer ortamlarda kapalı. Birden çok instance'ta
+  `pg_try_advisory_lock` ile aynı anda yalnızca biri çalışır (CLI de aynı kilidi kullanır).
+
 ## Schema decisions worth knowing
 
 These are deliberate fixes to gaps in the roadmap document:
@@ -340,6 +404,14 @@ npm run build --workspace @kidspot/shared-types   # tsc
 npm run lint  --workspace @kidspot/api            # tsc --noEmit
 npm run build --workspace @kidspot/api            # nest build
 npm run test  --workspace @kidspot/api            # jest
+```
+
+With the API, local Supabase (`npx supabase start`) and PostGIS running, two scripts exercise the
+real stack end to end (they clean up after themselves):
+
+```bash
+node services/api/scripts/e2e-auth-review.mjs   # sign-up, onboarding, reviews, photos, account deletion
+node services/api/scripts/e2e-moderation.mjs    # admin guard, moderation queues, photo/venue/report decisions, roles, purge CLI
 ```
 
 From `apps/mobile`:

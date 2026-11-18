@@ -84,6 +84,22 @@ export class ReviewsController {
   }
 }
 
+@Controller('review-photos')
+export class ReviewPhotosController {
+  constructor(private readonly reviewsService: ReviewsService) {}
+
+  @Post(':id/report')
+  @UseGuards(JwtAuthGuard)
+  @Throttle(RATE_LIMITS.reviewWrite)
+  report(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() dto: ReportDto,
+  ) {
+    return this.reviewsService.reportPhoto(user, id, dto);
+  }
+}
+
 /** Lives here (not in UsersController) because UsersModule cannot import ReviewsModule. */
 @Controller('users/me/reviews')
 @UseGuards(JwtAuthGuard)

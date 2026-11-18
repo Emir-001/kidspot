@@ -5,6 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import type { PoolClient } from 'pg';
 import type { AuthenticatedUser } from '../../common/types/authenticated-user';
 import { DatabaseService } from '../../database/database.service';
 import { SupabaseAdminService } from '../auth/supabase-admin.service';
@@ -17,7 +18,15 @@ import { UsersService } from '../users/users.service';
 import type { CreateReviewDto } from './dto/create-review.dto';
 import type { ReportDto } from './dto/report.dto';
 import type { UpdateReviewDto } from './dto/update-review.dto';
-import { moderateReviewText } from './review-moderation';
+import { moderateReviewText, primaryModerationReason } from './review-moderation';
+
+export type ReviewPhotoStatus = 'pending' | 'approved' | 'rejected';
+
+export interface ReviewPhotoItem {
+  id: string;
+  url: string;
+  status: ReviewPhotoStatus;
+}
 
 interface ReviewRow {
   id: string;
@@ -29,19 +38,37 @@ interface ReviewRow {
   fun_rating: number | null;
   safety_rating: number | null;
   comment: string | null;
-  photos: string[];
+  photo_items: ReviewPhotoItem[];
   visit_date: string | null;
   helpful_count: number;
   status: string;
   created_at: Date;
 }
 
-const REVIEW_COLUMNS = `
+/**
+ * Review columns. `photo_items` is the only place photos are read from:
+ * - `public`: approved photos only (venue review lists).
+ * - `author`: every photo of the review with its status (the author's own views).
+ */
+function reviewColumns(scope: 'public' | 'author'): string {
+  const statuses = scope === 'public' ? "('approved')" : "('pending', 'approved', 'rejected')";
+  return `
   r.id, r.venue_id, r.user_id,
   coalesce(nullif(u.display_name, ''), 'Parent') AS author_name,
   r.overall_rating, r.cleanliness_rating, r.fun_rating, r.safety_rating,
-  r.comment, r.photos, r.visit_date, r.helpful_count, r.status, r.created_at
+  r.comment,
+  coalesce((
+    SELECT json_agg(json_build_object('id', p.id, 'url', p.url, 'status', p.status)
+                    ORDER BY p.position, p.created_at)
+    FROM review_photos p
+    WHERE p.review_id = r.id AND p.status IN ${statuses}
+  ), '[]'::json) AS photo_items,
+  r.visit_date, r.helpful_count, r.status, r.created_at
 `;
+}
+
+const PUBLIC_COLUMNS = reviewColumns('public');
+const AUTHOR_COLUMNS = reviewColumns('author');
 
 function toReview(row: ReviewRow) {
   return {
@@ -54,7 +81,10 @@ function toReview(row: ReviewRow) {
     funRating: row.fun_rating,
     safetyRating: row.safety_rating,
     comment: row.comment,
-    photos: row.photos,
+    /** Non-rejected photo URLs (public views: approved only). */
+    photos: row.photo_items.filter((photo) => photo.status !== 'rejected').map((photo) => photo.url),
+    /** Same photos with ids (for POST /review-photos/:id/report) and moderation status. */
+    photoItems: row.photo_items,
     visitDate: row.visit_date,
     helpfulCount: row.helpful_count,
     status: row.status,
@@ -111,31 +141,41 @@ export class ReviewsService {
     private readonly supabaseAdmin: SupabaseAdminService,
   ) {}
 
-  /**
-   * Best-effort removal of review-photos objects behind `urls`. Only objects
-   * the API minted for this user and venue are touched; failures are logged
-   * by SupabaseAdminService and never fail the request.
-   */
-  private async deletePhotoObjects(
-    urls: string[],
-    userId: string,
-    venueId: string,
-  ): Promise<void> {
-    const supabaseUrl = process.env.SUPABASE_URL;
-    if (!supabaseUrl || urls.length === 0) return;
-    const paths = urls
-      .map((url) => reviewPhotoObjectPath(url, { supabaseUrl, userId, venueId }))
-      .filter((path): path is string => path !== null);
+  /** Best-effort removal of review-photos objects; failures are logged and never fail the request. */
+  private async removeStorageObjects(paths: string[]): Promise<void> {
     if (paths.length > 0) {
       await this.supabaseAdmin.removeObjects(REVIEW_PHOTO_BUCKET, paths);
     }
+  }
+
+  /** Inserts `urls` as pending photos of a review (urls were checked by assertReviewPhotos). */
+  private async insertPendingPhotos(
+    client: PoolClient,
+    reviewId: string,
+    userId: string,
+    venueId: string,
+    urls: string[],
+    firstPosition = 0,
+  ): Promise<void> {
+    const supabaseUrl = process.env.SUPABASE_URL;
+    if (!supabaseUrl || urls.length === 0) return;
+    const paths = urls.map(
+      (url) => reviewPhotoObjectPath(url, { supabaseUrl, userId, venueId }) as string,
+    );
+    await client.query(
+      `INSERT INTO review_photos (review_id, user_id, storage_path, url, position, status)
+       SELECT $1, $2, t.path, t.url, t.pos, 'pending'
+       FROM unnest($3::text[], $4::text[], $5::int[]) AS t(path, url, pos)
+       ON CONFLICT (review_id, url) DO NOTHING`,
+      [reviewId, userId, paths, urls, urls.map((_, i) => firstPosition + i)],
+    );
   }
 
   async listForVenue(venueId: string, page: number, limit: number) {
     const offset = (page - 1) * limit;
     const [items, count] = await Promise.all([
       this.db.query<ReviewRow>(
-        `SELECT ${REVIEW_COLUMNS}
+        `SELECT ${PUBLIC_COLUMNS}
          FROM reviews r
          JOIN users u ON u.id = r.user_id
          JOIN venues v ON v.id = r.venue_id AND v.status = 'published'
@@ -168,7 +208,7 @@ export class ReviewsService {
     const offset = (page - 1) * limit;
     const [items, count] = await Promise.all([
       this.db.query<MyReviewRow>(
-        `SELECT ${REVIEW_COLUMNS}, v.name AS venue_name, v.slug AS venue_slug
+        `SELECT ${AUTHOR_COLUMNS}, v.name AS venue_name, v.slug AS venue_slug
          FROM reviews r
          JOIN users u ON u.id = r.user_id
          JOIN venues v ON v.id = r.venue_id
@@ -214,33 +254,41 @@ export class ReviewsService {
     }
 
     assertReviewPhotos(dto.photos, user.id, venueId);
-    const { status } = moderateReviewText(dto.comment);
+    const { status, reasons } = moderateReviewText(dto.comment);
 
     try {
-      const { rows } = await this.db.query<ReviewRow>(
-        `WITH inserted AS (
-           INSERT INTO reviews (
+      // Photos start as 'pending': they only reach public endpoints after an admin approves them.
+      const rows = await this.db.transaction(async (client) => {
+        const inserted = await client.query<{ id: string }>(
+          `INSERT INTO reviews (
              venue_id, user_id, overall_rating, cleanliness_rating, fun_rating,
-             safety_rating, comment, photos, visit_date, status
+             safety_rating, comment, visit_date, status, moderation_reason
            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-           RETURNING *
-         )
-         SELECT ${REVIEW_COLUMNS}
-         FROM inserted r
-         JOIN users u ON u.id = r.user_id`,
-        [
-          venueId,
-          user.id,
-          dto.overallRating,
-          dto.cleanlinessRating ?? null,
-          dto.funRating ?? null,
-          dto.safetyRating ?? null,
-          dto.comment ?? null,
-          dto.photos ?? [],
-          dto.visitDate ?? null,
-          status,
-        ],
-      );
+           RETURNING id`,
+          [
+            venueId,
+            user.id,
+            dto.overallRating,
+            dto.cleanlinessRating ?? null,
+            dto.funRating ?? null,
+            dto.safetyRating ?? null,
+            dto.comment ?? null,
+            dto.visitDate ?? null,
+            status,
+            primaryModerationReason(reasons),
+          ],
+        );
+        const reviewId = inserted.rows[0].id;
+        await this.insertPendingPhotos(client, reviewId, user.id, venueId, dto.photos ?? []);
+        const created = await client.query<ReviewRow>(
+          `SELECT ${AUTHOR_COLUMNS}
+           FROM reviews r
+           JOIN users u ON u.id = r.user_id
+           WHERE r.id = $1`,
+          [reviewId],
+        );
+        return created.rows;
+      });
       return toReview(rows[0]);
     } catch (error) {
       if ((error as { code?: string }).code === '23505') {
@@ -263,8 +311,7 @@ export class ReviewsService {
       venue_id: string;
       status: string;
       comment: string | null;
-      photos: string[];
-    }>('SELECT user_id, venue_id, status, comment, photos FROM reviews WHERE id = $1', [reviewId]);
+    }>('SELECT user_id, venue_id, status, comment FROM reviews WHERE id = $1', [reviewId]);
     const review = existing.rows[0];
     if (!review) {
       throw new NotFoundException('Review not found.');
@@ -276,54 +323,82 @@ export class ReviewsService {
     assertReviewPhotos(dto.photos, user.id, review.venue_id);
     const comment = dto.comment !== undefined ? dto.comment : review.comment;
     const status = statusAfterEdit(comment, review.status);
+    const reason = primaryModerationReason(moderateReviewText(comment).reasons);
 
-    const { rows } = await this.db.query<ReviewRow>(
-      `WITH updated AS (
-         UPDATE reviews
+    const { row, droppedPaths } = await this.db.transaction(async (client) => {
+      const updated = await client.query(
+        `UPDATE reviews
          SET overall_rating     = COALESCE($2, overall_rating),
              cleanliness_rating = COALESCE($3, cleanliness_rating),
              fun_rating         = COALESCE($4, fun_rating),
              safety_rating      = COALESCE($5, safety_rating),
              comment            = COALESCE($6, comment),
-             photos             = COALESCE($7, photos),
-             visit_date         = COALESCE($8, visit_date),
-             status             = $9
-         WHERE id = $1
-         RETURNING *
-       )
-       SELECT ${REVIEW_COLUMNS}
-       FROM updated r
-       JOIN users u ON u.id = r.user_id`,
-      [
-        reviewId,
-        dto.overallRating ?? null,
-        dto.cleanlinessRating ?? null,
-        dto.funRating ?? null,
-        dto.safetyRating ?? null,
-        dto.comment ?? null,
-        dto.photos ?? null,
-        dto.visitDate ?? null,
-        status,
-      ],
-    );
-    if (!rows[0]) {
+             visit_date         = COALESCE($7, visit_date),
+             status             = $8,
+             moderation_reason  = $9
+         WHERE id = $1`,
+        [
+          reviewId,
+          dto.overallRating ?? null,
+          dto.cleanlinessRating ?? null,
+          dto.funRating ?? null,
+          dto.safetyRating ?? null,
+          dto.comment ?? null,
+          dto.visitDate ?? null,
+          status,
+          reason,
+        ],
+      );
+      if (!updated.rowCount) return { row: undefined, droppedPaths: [] as string[] };
+
+      let dropped: string[] = [];
+      if (dto.photos !== undefined) {
+        const keep = dto.photos;
+        const existingPhotos = await client.query<{ url: string }>(
+          'SELECT url FROM review_photos WHERE review_id = $1',
+          [reviewId],
+        );
+        const known = new Set(existingPhotos.rows.map((photo) => photo.url));
+        // Dropped from the list: gone from the review. Rejected rows stay as the audit
+        // trail (their object was deleted already) and are never revived by re-sending the URL.
+        const removed = await client.query<{ storage_path: string }>(
+          `DELETE FROM review_photos
+           WHERE review_id = $1 AND status <> 'rejected' AND NOT (url = ANY($2::text[]))
+           RETURNING storage_path`,
+          [reviewId, keep],
+        );
+        dropped = removed.rows.map((photo) => photo.storage_path);
+        const fresh = keep.filter((url) => !known.has(url));
+        await this.insertPendingPhotos(
+          client,
+          reviewId,
+          review.user_id,
+          review.venue_id,
+          fresh,
+          keep.length - fresh.length,
+        );
+      }
+
+      const result = await client.query<ReviewRow>(
+        `SELECT ${AUTHOR_COLUMNS}
+         FROM reviews r
+         JOIN users u ON u.id = r.user_id
+         WHERE r.id = $1`,
+        [reviewId],
+      );
+      return { row: result.rows[0], droppedPaths: dropped };
+    });
+    if (!row) {
       throw new NotFoundException('Review not found.');
     }
-    if (dto.photos !== undefined) {
-      // Objects dropped from the list would otherwise stay in the public bucket forever.
-      const kept = new Set(rows[0].photos);
-      await this.deletePhotoObjects(
-        review.photos.filter((url) => !kept.has(url)),
-        review.user_id,
-        review.venue_id,
-      );
-    }
-    return toReview(rows[0]);
+    // Objects dropped from the list would otherwise stay in the public bucket forever.
+    await this.removeStorageObjects(droppedPaths);
+    return toReview(row);
   }
 
   async remove(user: AuthenticatedUser, reviewId: string): Promise<{ deleted: true }> {
-    const review = await this.db.query<{ user_id: string; venue_id: string; photos: string[] }>(
-      'SELECT user_id, venue_id, photos FROM reviews WHERE id = $1',
+    const review = await this.db.query<{ user_id: string }>(
+      'SELECT user_id FROM reviews WHERE id = $1',
       [reviewId],
     );
     if (!review.rows[0]) {
@@ -338,9 +413,13 @@ export class ReviewsService {
       throw new ForbiddenException('You can only delete your own reviews.');
     }
 
+    // Read before the DELETE: review_photos rows cascade with the review.
+    const photos = await this.db.query<{ storage_path: string }>(
+      "SELECT storage_path FROM review_photos WHERE review_id = $1 AND status <> 'rejected'",
+      [reviewId],
+    );
     await this.db.query('DELETE FROM reviews WHERE id = $1', [reviewId]);
-    const { user_id: authorId, venue_id: venueId, photos } = review.rows[0];
-    await this.deletePhotoObjects(photos ?? [], authorId, venueId);
+    await this.removeStorageObjects(photos.rows.map((photo) => photo.storage_path));
     return { deleted: true };
   }
 
@@ -420,6 +499,38 @@ export class ReviewsService {
       if ((error as { code?: string }).code === '23505') {
         throw new ConflictException({
           message: 'You have already reported this review.',
+          error: 'Conflict',
+          code: 'already_reported',
+        });
+      }
+      throw error;
+    }
+
+    return { reported: true };
+  }
+
+  /** Public approved photos only: ids come from `photoItems` of the review list. */
+  async reportPhoto(user: AuthenticatedUser, photoId: string, dto: ReportDto) {
+    await this.usersService.requireOnboarded(user);
+
+    const exists = await this.db.query(
+      "SELECT 1 FROM review_photos WHERE id = $1 AND status = 'approved'",
+      [photoId],
+    );
+    if (!exists.rowCount) {
+      throw new NotFoundException('Photo not found.');
+    }
+
+    try {
+      await this.db.query(
+        `INSERT INTO reports (reporter_id, target_type, target_id, reason, details)
+         VALUES ($1, 'photo', $2, $3, $4)`,
+        [user.id, photoId, dto.reason, dto.details ?? null],
+      );
+    } catch (error) {
+      if ((error as { code?: string }).code === '23505') {
+        throw new ConflictException({
+          message: 'You have already reported this photo.',
           error: 'Conflict',
           code: 'already_reported',
         });
