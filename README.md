@@ -268,6 +268,8 @@ is not applied in CI.
 
 ## Deploy
 
+Adım adım yayına alma rehberi (hesaplar, env değişkenleri, DNS, ilk yayın kontrol listesi): [docs/DEPLOY.md](docs/DEPLOY.md).
+
 The API ships as a Docker image (`services/api/Dockerfile`, build context = repo root).
 It runs as the non-root `node` user, has a `HEALTHCHECK` on `/api/v1/health` and
 contains the compiled API plus production dependencies only (no seed, no dev tools).
