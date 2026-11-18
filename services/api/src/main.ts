@@ -7,6 +7,7 @@ import { Logger as PinoLogger } from 'nestjs-pino';
 import { AppModule } from './app.module';
 import { parseTrustProxy, validateEnv } from './config/env';
 import { warnIfDevAuthBypass } from './modules/auth/jwt-auth.guard';
+import { NoNullBytesPipe } from './common/pipes/no-null-bytes.pipe';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 import { initSentry } from './observability/sentry';
 
@@ -35,6 +36,7 @@ async function bootstrap(): Promise<void> {
   app.use(helmet());
   app.setGlobalPrefix('api/v1');
   app.useGlobalPipes(
+    new NoNullBytesPipe(),
     new ValidationPipe({
       whitelist: true,
       transform: true,
