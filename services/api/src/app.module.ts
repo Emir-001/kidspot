@@ -1,11 +1,13 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
+import { LoggerModule } from 'nestjs-pino';
 import { ScheduleModule } from '@nestjs/schedule';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { AppThrottlerGuard } from './common/guards/app-throttler.guard';
 import { throttlerOptions } from './common/rate-limits';
 import { DatabaseModule } from './database/database.module';
+import { buildLoggerParams } from './observability/logging';
 import { AdminModule } from './modules/admin/admin.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { HealthModule } from './modules/health/health.module';
@@ -20,6 +22,7 @@ import { WaitlistModule } from './modules/waitlist/waitlist.module';
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true, envFilePath: ['.env', '.env.local'] }),
+    LoggerModule.forRootAsync({ useFactory: () => buildLoggerParams(process.env) }),
     // Factory runs after ConfigModule has loaded .env into process.env.
     ThrottlerModule.forRootAsync({ useFactory: () => throttlerOptions(process.env) }),
     ScheduleModule.forRoot(),

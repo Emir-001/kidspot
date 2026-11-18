@@ -1,3 +1,5 @@
+import { LOG_LEVELS } from '../observability/logging';
+
 type Env = Record<string, string | undefined>;
 
 /**
@@ -36,6 +38,23 @@ export function validateEnv(env: Env): string[] {
   const purge = env.PURGE_JOB_ENABLED;
   if (present('PURGE_JOB_ENABLED') && purge !== 'true' && purge !== 'false') {
     errors.push('PURGE_JOB_ENABLED must be "true" or "false".');
+  }
+
+  if (present('LOG_LEVEL') && !(LOG_LEVELS as readonly string[]).includes(env.LOG_LEVEL!.trim().toLowerCase())) {
+    errors.push(`LOG_LEVEL must be one of ${LOG_LEVELS.join(', ')}, got "${env.LOG_LEVEL}".`);
+  }
+  if (present('SENTRY_DSN')) {
+    try {
+      new URL(env.SENTRY_DSN as string);
+    } catch {
+      errors.push('SENTRY_DSN is not a valid URL.');
+    }
+  }
+  if (present('SENTRY_TRACES_SAMPLE_RATE')) {
+    const rate = Number(env.SENTRY_TRACES_SAMPLE_RATE);
+    if (!Number.isFinite(rate) || rate < 0 || rate > 1) {
+      errors.push(`SENTRY_TRACES_SAMPLE_RATE must be a number between 0 and 1, got "${env.SENTRY_TRACES_SAMPLE_RATE}".`);
+    }
   }
 
   if (env.NODE_ENV === 'production') {

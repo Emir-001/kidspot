@@ -90,6 +90,7 @@ flutter run --dart-define=API_BASE_URL=http://10.0.2.2:3000/api/v1
 | Method | Path | Auth | Purpose |
 |---|---|---|---|
 | GET | `/health` | — | Liveness + DB latency |
+| GET | `/health/ready` | — | Readiness: DB + Supabase auth (when `SUPABASE_URL` is set), 2 s timeout each; `503` if any fails |
 | POST | `/auth/sync` | ✅ | Onboarding after Supabase sign-in: 18+ gate + consents → 200 `User`; under 18 → 403 `age_restricted` |
 | GET | `/users/me` | ✅ | Current profile incl. `onboarded`; no profile → 404 `profile_incomplete` |
 | GET | `/users/me/reviews` | ✅ | Caller's reviews in every status (+ `venueName`, `venueSlug`), paginated |
@@ -293,6 +294,45 @@ docker run -d --env-file services/api/.env -p 3000:3000 kidspot-api
 - **Local try-out:** `docker compose -f infrastructure/docker-compose.yml --profile api up -d --build api`
   starts the image next to the dev PostGIS in development mode (dev auth bypass).
 - **Seed:** `npm run db:seed` is not part of the image; it refuses non-local databases anyway.
+
+## Gözlemlenebilirlik
+
+**Log.** API, `nestjs-pino` ile stdout'a tek satır JSON yazar (production imajı dahil; Nest `Logger`
+çağrıları da aynı akışa gider). `NODE_ENV=development` iken `pino-pretty` ile okunabilir çıktı verilir;
+`pino-pretty` yalnızca devDependency'dir, production imajında yoktur. Seviye `LOG_LEVEL` ile ayarlanır
+(`fatal|error|warn|info|debug|trace|silent`, vars. `info`).
+
+Her istek tek satır log üretir: `requestId`, `req.method`, `req.path` (query yok), `res.statusCode`,
+`responseTime` (ms), `userId` (yalnızca UUID; kimliksiz istekte yok). 5xx `error`, 4xx `warn`, gerisi
+`info` seviyesindedir. `/api/v1/health*` istekleri loglanmaz.
+
+```json
+{"level":30,"time":1763500000000,"requestId":"3f0c…","userId":"0000…0001","req":{"method":"GET","path":"/api/v1/users/me"},"res":{"statusCode":200},"responseTime":4,"msg":"request completed"}
+```
+
+`requestId`: gelen `x-request-id` yalnızca `[A-Za-z0-9-_]`, en çok 64 karakterse kabul edilir; yoksa/bozuksa
+yeni UUID üretilir. Aynı değer `x-request-id` yanıt header'ında, hata gövdesindeki `requestId` alanında,
+loglarda ve Sentry `requestId` tag'inde bulunur; bir kullanıcı raporunu loga bağlamak için bunu kullanın.
+
+Gizlilik: header'lar ve gövdeler hiç loglanmaz; ek olarak `authorization`, `cookie`, `x-dev-user-id`
+header'ları ile `email`, `password`, `token`, `lat`, `lng` alanları pino `redact` ile `[REDACTED]` yapılır.
+Query string loglanmaz (lat/lng/email orada olur).
+
+**Sentry.** `SENTRY_DSN` boşsa Sentry hiç başlatılmaz ve ağ isteği yapılmaz. DSN verilirse yalnızca 5xx ve
+yakalanmamış hatalar (ve purge cron hataları, `job=purge` tag'i) gönderilir; 4xx gönderilmez.
+`SENTRY_ENVIRONMENT` (vars. `NODE_ENV`) ve `SENTRY_TRACES_SAMPLE_RATE` (0..1, vars. `0`) ayarlanabilir.
+Olaylardan header/cookie/gövde/query ve breadcrumb'lar temizlenir, metindeki e-postalar maskelenir;
+kullanıcı olarak yalnızca UUID `id` eklenir. (`@sentry/node` v11'de `sendDefaultPii` yerine
+`dataCollection` vardır; hepsi kapalıya ayarlıdır.)
+
+**Nerede görülür.** Lokal: `npm run api:dev` terminali. Container: `docker logs <container>` (JSON; Loki /
+CloudWatch / Datadog gibi bir toplayıcıya `requestId` ve `userId` alanlarıyla indekslenebilir). Hatalar:
+Sentry projesi, `requestId` tag'iyle aranır. Metrik (Prometheus/OTel) henüz yok.
+
+Hazır olma: `GET /api/v1/health/ready` DB ve (yapılandırılmışsa) Supabase auth'a bakar, biri bozuksa `503`
+ve `{"status":"unavailable","checks":{"database":"ok|fail","supabaseAuth":"ok|fail|skipped"}}` döner.
+Docker `HEALTHCHECK` liveness (`/health`) olarak kalır; orkestratör readiness probe'unu `/health/ready`'e
+yöneltebilir.
 
 ## Moderasyon
 

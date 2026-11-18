@@ -7,7 +7,9 @@ import {
   Logger,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { randomUUID } from 'node:crypto';
+import { pathOf, userIdOf } from '../../observability/logging';
+import { captureServerError } from '../../observability/sentry';
+import { requestIdOf } from '../../observability/request-id';
 
 /**
  * Normalises every error into the shared `ApiError` shape so the Flutter
@@ -21,7 +23,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<Response>();
     const request = ctx.getRequest<Request>();
-    const requestId = request.headers['x-request-id']?.toString() ?? randomUUID();
+    const requestId = requestIdOf(request);
 
     let status = HttpStatus.INTERNAL_SERVER_ERROR;
     let message: string | string[] = 'Internal server error';
@@ -42,9 +44,14 @@ export class HttpExceptionFilter implements ExceptionFilter {
       }
     } else {
       this.logger.error(
-        `Unhandled error on ${request.method} ${request.url}`,
+        `Unhandled error on ${request.method} ${pathOf(request.originalUrl ?? request.url)}`,
         exception instanceof Error ? exception.stack : String(exception),
       );
+    }
+
+    // Only server-side failures reach Sentry; 4xx are client errors.
+    if (status >= 500) {
+      captureServerError(exception, { requestId, userId: userIdOf(request) });
     }
 
     response.status(status).json({

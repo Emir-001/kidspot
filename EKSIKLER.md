@@ -37,7 +37,9 @@
 - [ ] Mekan düzenleme sonrası yeniden moderasyon yok; her onboarded kullanıcı mekan oluşturabiliyor (spam riski).
 - [x] Aynı kullanıcı aynı yorumu tekrar tekrar bildirebiliyor (unique kısıt yok).
 - [x] Env doğrulama şeması yok (yalnızca DATABASE_URL kontrol ediliyor).
-- [ ] Yapılandırılmış log, istek logu, metrik yok; Sentry yok.
+- [x] Yapılandırılmış log (pino JSON), istek logu ve Sentry (yalnızca 5xx/yakalanmamış, PII temizlenmiş) eklendi; DSN yokken kapalı. **Metrik hâlâ yok** (Prometheus/OTel metrikleri ayrı iş).
+- [x] `x-request-id` doğrulanmadan yanıta yansıyordu — artık yalnızca `[A-Za-z0-9-_]{1,64}` kabul ediliyor, aksi halde yeni UUID üretiliyor; `x-request-id` yanıt header'ı, loglar ve Sentry tag'i aynı id'yi taşıyor.
+- [x] Health derinliği: `GET /health/ready` DB + (varsa) Supabase auth health'i 2 sn timeout ile kontrol ediyor, bozuksa 503; `/health` (liveness) aynı kaldı.
 - [ ] İki ayrı migration kaynağı (`services/api/.../migrations` ve `supabase/migrations`) — şema kayması riski, CI yalnızca API migration'larını up/down/up dener (`api-db` job'ı); `supabase/migrations` ve iki kaynak arası fark kontrolü yok.
 - [ ] E-posta servisi yok (Resend planlanmıştı) — bildirim/moderasyon e-postaları gönderilemiyor.
 - [ ] Push bildirimi (FCM) yok — MVP madde 8.

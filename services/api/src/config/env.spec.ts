@@ -77,4 +77,26 @@ describe('validateEnv PURGE_JOB_ENABLED', () => {
       'PURGE_JOB_ENABLED must be "true" or "false".',
     ]);
   });
+
+  it('LOG_LEVEL yalnizca gecerli degerleri kabul eder', () => {
+    expect(validateEnv({ ...base, LOG_LEVEL: 'debug' })).toEqual([]);
+    expect(validateEnv({ ...base, LOG_LEVEL: 'WARN' })).toEqual([]);
+    expect(validateEnv({ ...base, LOG_LEVEL: 'loud' }).join()).toMatch(/LOG_LEVEL/);
+  });
+
+  it('SENTRY_TRACES_SAMPLE_RATE 0..1 araliginda olmali', () => {
+    for (const ok of ['0', '0.5', '1']) {
+      expect(validateEnv({ ...base, SENTRY_TRACES_SAMPLE_RATE: ok })).toEqual([]);
+    }
+    for (const bad of ['1.5', '-0.1', 'abc']) {
+      expect(validateEnv({ ...base, SENTRY_TRACES_SAMPLE_RATE: bad }).join()).toMatch(
+        /SENTRY_TRACES_SAMPLE_RATE/,
+      );
+    }
+  });
+
+  it('SENTRY_DSN gecerli bir URL olmali', () => {
+    expect(validateEnv({ ...base, SENTRY_DSN: 'http://public@127.0.0.1:9/1' })).toEqual([]);
+    expect(validateEnv({ ...base, SENTRY_DSN: 'not a dsn' }).join()).toMatch(/SENTRY_DSN/);
+  });
 });

@@ -1,5 +1,6 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
+import { captureServerError } from '../../observability/sentry';
 import { PurgeService, purgeJobEnabled } from './purge.service';
 
 /** Daily purge of due deletion requests. Gated by PURGE_JOB_ENABLED (default: on in production only). */
@@ -21,8 +22,14 @@ export class PurgeJob implements OnModuleInit {
   async handleCron(): Promise<void> {
     if (!purgeJobEnabled(process.env)) return;
     try {
-      await this.purgeService.run();
+      const summary = await this.purgeService.run();
+      if (summary.failed > 0) {
+        captureServerError(new Error(`Purge incomplete: ${summary.failed} of ${summary.due} request(s) failed`), {
+          job: 'purge',
+        });
+      }
     } catch (error) {
+      captureServerError(error, { job: 'purge' });
       // Never let an unhandled rejection from a timer take the API down.
       this.logger.error(
         `Purge run crashed: ${error instanceof Error ? error.message : String(error)}`,
