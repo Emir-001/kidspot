@@ -23,6 +23,8 @@ import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { describedBy, FieldError, focusFirstInvalid, Notice } from '../form-bits';
 import { CheckEmail, UnderageNotice } from './auth-states';
 import { ConsentFields } from './consent-fields';
+import { OAuthButtons } from './oauth-buttons';
+import { PasswordStrengthMeter } from './password-strength';
 
 const EMPTY: SignUpValues = {
   email: '',
@@ -40,8 +42,6 @@ type Status =
   | { kind: 'checkEmail'; email: string }
   | { kind: 'underage' }
   | { kind: 'error'; reason: AuthFormError };
-
-const STRENGTH_BARS = { weak: 1, medium: 2, strong: 3 } as const;
 
 export function SignUpForm({ locale, next }: { locale: Locale; next: string }) {
   const t = getDictionary(locale).auth;
@@ -195,29 +195,7 @@ export function SignUpForm({ locale, next }: { locale: Locale; next: string }) {
         <p id={f('password-hint')} className="mt-1.5 text-sm text-ink-muted">
           {t.passwordHint}
         </p>
-        {strength && (
-          <div id={f('strength')} className="mt-2 flex items-center gap-3" aria-live="polite">
-            <div className="flex flex-1 gap-1" aria-hidden="true">
-              {[1, 2, 3].map((bar) => (
-                <span
-                  key={bar}
-                  className={`h-1.5 flex-1 rounded-full ${
-                    bar <= STRENGTH_BARS[strength]
-                      ? strength === 'strong'
-                        ? 'bg-success'
-                        : strength === 'medium'
-                          ? 'bg-star'
-                          : 'bg-danger'
-                      : 'bg-surface-muted'
-                  }`}
-                />
-              ))}
-            </div>
-            <span className="text-sm font-medium">
-              {t.strengthLabel}: {t.strength[strength]}
-            </span>
-          </div>
-        )}
+        {strength && <PasswordStrengthMeter id={f('strength')} locale={locale} strength={strength} />}
         {errors.password && <FieldError id={f('password-error')}>{t.errors[errors.password]}</FieldError>}
       </div>
 
@@ -241,6 +219,8 @@ export function SignUpForm({ locale, next }: { locale: Locale; next: string }) {
           {submitting ? t.signingUp : t.signUpSubmit}
         </button>
       </div>
+
+      <OAuthButtons locale={locale} next={next} />
     </form>
   );
 }

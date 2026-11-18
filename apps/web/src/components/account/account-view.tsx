@@ -1,8 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { Suspense, useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Download, LogOut, MessageSquareText, Trash2 } from 'lucide-react';
 import { getDictionary, type Locale } from '@/i18n';
 import { routes } from '@/i18n/routes';
@@ -17,6 +17,7 @@ import { Notice } from '../form-bits';
 import { AuthComingSoon } from '../auth/auth-states';
 import { OnboardingForm } from '../auth/onboarding-form';
 import { useAuth } from '../auth/use-auth';
+import { ChangePasswordSection } from './change-password';
 
 type Load<T> = { kind: 'loading' } | { kind: 'ready'; data: T } | { kind: 'error'; reason: AccountErrorKind };
 
@@ -29,6 +30,12 @@ function reviewVenue(review: MyReview): { name: string | null; slug: string | nu
     name: review.venueName ?? review.venue?.name ?? null,
     slug: review.venueSlug ?? review.venue?.slug ?? null,
   };
+}
+
+/** Set by the password-reset page (`/hesap?password=updated`). */
+function PasswordUpdatedNotice({ message }: { message: string }) {
+  const updated = useSearchParams().get('password') === 'updated';
+  return updated ? <Notice tone="success">{message}</Notice> : null;
 }
 
 export function AccountView({ locale }: { locale: Locale }) {
@@ -171,6 +178,9 @@ export function AccountView({ locale }: { locale: Locale }) {
 
   return (
     <div className="space-y-8">
+      <Suspense fallback={null}>
+        <PasswordUpdatedNotice message={a.passwordChanged} />
+      </Suspense>
       {/* Profile ---------------------------------------------------------- */}
       <section aria-labelledby={`${ids}-profile`} className="card p-5 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -197,6 +207,8 @@ export function AccountView({ locale }: { locale: Locale }) {
           </div>
         </dl>
       </section>
+
+      <ChangePasswordSection locale={locale} />
 
       {/* My reviews ------------------------------------------------------- */}
       <section aria-labelledby={`${ids}-reviews`}>

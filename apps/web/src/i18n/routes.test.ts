@@ -35,6 +35,10 @@ describe('account routes', () => {
     ['/auth/callback', 'en', '/en/auth/callback'],
     ['/en/sign-in', 'tr', '/giris'],
     ['/en/account', 'tr', '/hesap'],
+    ['/sifremi-unuttum', 'en', '/en/forgot-password'],
+    ['/sifre-yenile', 'en', '/en/reset-password'],
+    ['/en/forgot-password', 'tr', '/sifremi-unuttum'],
+    ['/en/reset-password', 'tr', '/sifre-yenile'],
   ] as const)('switches %s to %s', (path, target, expected) => {
     expect(switchLocalePath(path, target)).toBe(expected);
   });

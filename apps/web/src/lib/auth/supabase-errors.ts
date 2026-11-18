@@ -3,6 +3,8 @@ export type AuthFormError =
   | 'invalidCredentials'
   | 'emailNotConfirmed'
   | 'weakPassword'
+  | 'samePassword'
+  | 'oauthFailed'
   | 'emailInvalid'
   | 'rateLimited'
   | 'network'
@@ -26,6 +28,8 @@ export function mapAuthError(error: unknown): AuthFormError {
       return 'emailNotConfirmed';
     case 'weak_password':
       return 'weakPassword';
+    case 'same_password':
+      return 'samePassword';
     case 'email_address_invalid':
     case 'validation_failed':
       return 'emailInvalid';

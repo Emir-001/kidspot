@@ -17,7 +17,7 @@ interface LocaleRouteConfig {
   /** In-page anchors on the home page. */
   anchors: { cities: string; earlyAccess: string };
   /** Account pages (not indexed). */
-  pages: { signIn: string; signUp: string; account: string; admin: string };
+  pages: { signIn: string; signUp: string; account: string; admin: string; forgotPassword: string; resetPassword: string };
   /** Privacy policy / terms of use path segments. */
   legal: { privacy: string; terms: string };
   /** Section ids inside the privacy policy that other pages deep-link to. */
@@ -30,7 +30,14 @@ const CONFIG: Record<Locale, LocaleRouteConfig> = {
     exploreSegment: 'kesfet',
     venueSegment: 'mekan',
     anchors: { cities: 'sehirler', earlyAccess: 'erken-erisim' },
-    pages: { signIn: 'giris', signUp: 'kayit', account: 'hesap', admin: 'yonetim' },
+    pages: {
+      signIn: 'giris',
+      signUp: 'kayit',
+      account: 'hesap',
+      admin: 'yonetim',
+      forgotPassword: 'sifremi-unuttum',
+      resetPassword: 'sifre-yenile',
+    },
     legal: { privacy: 'gizlilik', terms: 'kullanim-kosullari' },
     privacyAnchors: { membership: 'uyelik', earlyAccess: 'erken-erisim', cookies: 'cerezler' },
   },
@@ -39,7 +46,14 @@ const CONFIG: Record<Locale, LocaleRouteConfig> = {
     exploreSegment: 'explore',
     venueSegment: 'venue',
     anchors: { cities: 'cities', earlyAccess: 'early-access' },
-    pages: { signIn: 'sign-in', signUp: 'sign-up', account: 'account', admin: 'admin' },
+    pages: {
+      signIn: 'sign-in',
+      signUp: 'sign-up',
+      account: 'account',
+      admin: 'admin',
+      forgotPassword: 'forgot-password',
+      resetPassword: 'reset-password',
+    },
     legal: { privacy: 'privacy', terms: 'terms' },
     privacyAnchors: { membership: 'account-data', earlyAccess: 'early-access', cookies: 'cookies' },
   },
@@ -63,6 +77,9 @@ export interface LocaleRoutes {
   account: string;
   /** Moderation console (not indexed, not in the sitemap). */
   admin: string;
+  /** Password reset: request a link / choose a new password (not indexed, no sign-in needed). */
+  forgotPassword: string;
+  resetPassword: string;
   /** Supabase email-confirmation / magic-link return URL. */
   authCallback: string;
 }
@@ -87,6 +104,8 @@ function build(locale: Locale): LocaleRoutes {
     signUp: `${prefix}/${pages.signUp}`,
     account: `${prefix}/${pages.account}`,
     admin: `${prefix}/${pages.admin}`,
+    forgotPassword: `${prefix}/${pages.forgotPassword}`,
+    resetPassword: `${prefix}/${pages.resetPassword}`,
     authCallback: `${prefix}/auth/callback`,
   };
 }

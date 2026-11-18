@@ -19,8 +19,8 @@
 - [x] **API için Dockerfile / deploy tanımı yok** — `services/api/Dockerfile`, `.dockerignore`, compose `api` profili, README "Deploy".
 
 ### Ürün (MVP kapsamı)
-- [ ] **Şifremi unuttum / şifre sıfırlama yok.** `apps/web/src/components/auth/sign-in-form.tsx`
-- [ ] **Google ve Apple ile giriş kapalı** — iOS mağazası için Apple Sign-In zorunlu. `supabase/config.toml:334,342`
+- [x] **Şifremi unuttum / şifre sıfırlama yok.** `apps/web/src/components/auth/sign-in-form.tsx`
+- [ ] **Google ve Apple ile giriş: kod hazır, kurulum docs/AUTH-PROVIDERS.md'de, anahtarlar bekleniyor** — iOS mağazası için Apple Sign-In zorunlu. `supabase/config.toml:334,342`
 - [ ] **Mobil uygulama MVP'nin çok gerisinde** — yalnızca liste ekranı var; harita, filtre, detay, giriş, yorum, push yok. Model güncel API'ye uymuyor (`slug`, `district`, `categoryRatings`, `ageFrom/ageTo` yok). `apps/mobile/lib/`
 - [ ] **Android applicationId ve release imzası şablon.** `apps/mobile/android/app/build.gradle.kts:18,30`
 

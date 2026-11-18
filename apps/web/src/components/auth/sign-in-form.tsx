@@ -13,6 +13,7 @@ import { mapAuthError, syncFailure, type AuthFormError } from '@/lib/auth/supaba
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { describedBy, FieldError, focusFirstInvalid, Notice } from '../form-bits';
 import { CheckEmail, UnderageNotice } from './auth-states';
+import { OAuthButtons } from './oauth-buttons';
 import { OnboardingForm } from './onboarding-form';
 
 type Method = 'password' | 'magic';
@@ -199,6 +200,11 @@ export function SignInForm({ locale, next }: { locale: Locale; next: string }) {
             </button>
           </div>
           {errors.password && <FieldError id={f('password-error')}>{t.errors.passwordRequired}</FieldError>}
+          <p className="mt-2 text-sm">
+            <Link href={r.forgotPassword} className="link font-medium">
+              {t.forgotLink}
+            </Link>
+          </p>
         </div>
       ) : (
         <p id={f('magic-hint')} className="text-sm text-ink-muted">
@@ -224,6 +230,8 @@ export function SignInForm({ locale, next }: { locale: Locale; next: string }) {
               : t.signInSubmit}
         </button>
       </div>
+
+      <OAuthButtons locale={locale} next={next} />
     </form>
   );
 }

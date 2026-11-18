@@ -14,12 +14,15 @@ import { isSupabaseConfigured } from '@/lib/supabase/config';
 import { AuthComingSoon, UnderageNotice } from './auth-states';
 import { OnboardingForm } from './onboarding-form';
 
-type Status = 'working' | 'done' | 'onboarding' | 'underage' | 'error';
+type Status = 'working' | 'done' | 'onboarding' | 'underage' | 'error' | 'recoveryError';
 
 /**
- * Return point of the email-confirmation and magic links. The browser client
- * exchanges the PKCE `?code=` itself while initialising; this page then runs
- * the profile sync (or the onboarding form) and redirects to `?next=`.
+ * Return point of the email-confirmation, magic and password-recovery links.
+ * The browser client exchanges the PKCE `?code=` itself while initialising;
+ * this page then runs the profile sync (or the onboarding form) and redirects
+ * to `?next=`. A recovery return (`type=recovery`, or `next` pointing at the
+ * reset page) skips the profile sync and goes straight to the reset page: the
+ * user only needs the recovery session to choose a new password.
  */
 export function AuthCallback({ locale }: { locale: Locale }) {
   const t = getDictionary(locale).auth;
@@ -37,11 +40,17 @@ export function AuthCallback({ locale }: { locale: Locale }) {
 
     const params = new URLSearchParams(window.location.search);
     const hash = new URLSearchParams(window.location.hash.slice(1));
-    const target = safeNextPath(params.get('next'), r.account);
+    const requested = safeNextPath(params.get('next'), r.account);
+    const isRecovery =
+      params.get('type') === 'recovery' ||
+      hash.get('type') === 'recovery' ||
+      requested.split(/[?#]/)[0] === r.resetPassword;
+    const target = isRecovery ? r.resetPassword : requested;
     nextRef.current = target;
+    const failure: Status = isRecovery ? 'recoveryError' : 'error';
 
     (async () => {
-      if (params.get('error') || hash.get('error')) return setStatus('error');
+      if (params.get('error') || hash.get('error')) return setStatus(failure);
       try {
         let { data } = await supabase.auth.getSession();
         if (!data.session) {
@@ -55,9 +64,16 @@ export function AuthCallback({ locale }: { locale: Locale }) {
           }
           ({ data } = await supabase.auth.getSession());
         }
-        if (!data.session) return setStatus('error');
+        if (!data.session) return setStatus(failure);
       } catch {
-        return setStatus('error');
+        return setStatus(failure);
+      }
+
+      if (isRecovery) {
+        setStatus('done');
+        router.replace(target);
+        router.refresh();
+        return;
       }
 
       const outcome = await completeAuth();
@@ -69,7 +85,7 @@ export function AuthCallback({ locale }: { locale: Locale }) {
       else if (outcome.kind === 'ageRestricted') setStatus('underage');
       else setStatus('error');
     })();
-  }, [r.account, router]);
+  }, [r.account, r.resetPassword, router]);
 
   if (!isSupabaseConfigured) return <AuthComingSoon locale={locale} />;
   if (status === 'underage') return <UnderageNotice locale={locale} />;
@@ -82,6 +98,18 @@ export function AuthCallback({ locale }: { locale: Locale }) {
           router.refresh();
         }}
       />
+    );
+  }
+  if (status === 'recoveryError') {
+    return (
+      <div role="alert" className="card p-6 sm:p-8">
+        <CircleAlert className="h-8 w-8 text-danger" aria-hidden="true" />
+        <h2 className="mt-4 text-xl font-semibold">{t.resetExpiredTitle}</h2>
+        <p className="mt-2 text-ink-muted">{t.resetExpiredBody}</p>
+        <Link href={r.forgotPassword} className="btn btn-primary mt-6">
+          {t.resetExpiredCta}
+        </Link>
+      </div>
     );
   }
   if (status === 'error') {
