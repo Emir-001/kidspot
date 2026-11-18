@@ -244,6 +244,21 @@ export function AccountView({ locale }: { locale: Locale }) {
                     <time dateTime={review.createdAt}>{formatDate(review.createdAt, locale)}</time>
                   </div>
                   {review.comment && <p className="mt-2 line-clamp-3 text-sm">{review.comment}</p>}
+                  {review.photoItems && review.photoItems.length > 0 ? (
+                    <ul className="mt-2 flex flex-wrap gap-2" aria-label={t.reviewForm.photos}>
+                      {review.photoItems.map((photo, index) => (
+                        <li key={photo.id}>
+                          <span
+                            className={`chip text-xs ${photo.status === 'approved' ? 'bg-success-soft' : photo.status === 'pending' ? 'bg-accent-soft text-accent-strong' : 'bg-danger-soft text-danger'}`}
+                          >
+                            {t.reviewForm.photoStatusLabel(index + 1, t.reviewForm.photoStatus[photo.status])}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    review.photos?.length > 0 && <p className="mt-2 text-sm text-ink-muted">{a.photosReviewNote}</p>
+                  )}
                   <div className="mt-3 flex justify-end">
                     <button
                       type="button"

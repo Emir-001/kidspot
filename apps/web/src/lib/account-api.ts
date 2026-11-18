@@ -7,6 +7,7 @@ import type { Review, User } from '@kidspot/shared-types';
 import { API_URL } from './config';
 import { getAccessToken } from './supabase/client';
 import type { AuthSyncBody } from './auth/signup';
+import type { ReviewPhotoItem } from './types';
 
 export type AccountErrorKind =
   | 'unauthenticated'
@@ -111,6 +112,10 @@ export const accountApi = {
   report: (reviewId: string, reason: ReportReason) =>
     request<unknown>(`/reviews/${encodeURIComponent(reviewId)}/report`, { method: 'POST', body: { reason } }),
 
+  /** Report a review photo (409 `already_reported` when this user already did). */
+  reportPhoto: (photoId: string, reason: ReportReason) =>
+    request<unknown>(`/review-photos/${encodeURIComponent(photoId)}/report`, { method: 'POST', body: { reason } }),
+
   /** Signed Storage upload ticket: PUT the file to `signedUrl`, then send `publicUrl` in `photos[]`. */
   photoUploadUrl: (venueId: string, contentType: string) =>
     request<{ signedUrl: string; publicUrl: string }>('/uploads/review-photo', {
@@ -125,6 +130,8 @@ function listItems<T>(payload: T[] | { items: T[] }): T[] {
 
 /** `GET /users/me/reviews` item; venue fields are used when the API sends them. */
 export type MyReview = Review & {
+  /** Every photo of the review with its moderation status (when the API sends it). */
+  photoItems?: ReviewPhotoItem[];
   venueName?: string | null;
   venueSlug?: string | null;
   venue?: { id?: string; name?: string; slug?: string } | null;

@@ -17,7 +17,7 @@ interface LocaleRouteConfig {
   /** In-page anchors on the home page. */
   anchors: { cities: string; earlyAccess: string };
   /** Account pages (not indexed). */
-  pages: { signIn: string; signUp: string; account: string };
+  pages: { signIn: string; signUp: string; account: string; admin: string };
   /** Privacy policy / terms of use path segments. */
   legal: { privacy: string; terms: string };
   /** Section ids inside the privacy policy that other pages deep-link to. */
@@ -30,7 +30,7 @@ const CONFIG: Record<Locale, LocaleRouteConfig> = {
     exploreSegment: 'kesfet',
     venueSegment: 'mekan',
     anchors: { cities: 'sehirler', earlyAccess: 'erken-erisim' },
-    pages: { signIn: 'giris', signUp: 'kayit', account: 'hesap' },
+    pages: { signIn: 'giris', signUp: 'kayit', account: 'hesap', admin: 'yonetim' },
     legal: { privacy: 'gizlilik', terms: 'kullanim-kosullari' },
     privacyAnchors: { membership: 'uyelik', earlyAccess: 'erken-erisim', cookies: 'cerezler' },
   },
@@ -39,7 +39,7 @@ const CONFIG: Record<Locale, LocaleRouteConfig> = {
     exploreSegment: 'explore',
     venueSegment: 'venue',
     anchors: { cities: 'cities', earlyAccess: 'early-access' },
-    pages: { signIn: 'sign-in', signUp: 'sign-up', account: 'account' },
+    pages: { signIn: 'sign-in', signUp: 'sign-up', account: 'account', admin: 'admin' },
     legal: { privacy: 'privacy', terms: 'terms' },
     privacyAnchors: { membership: 'account-data', earlyAccess: 'early-access', cookies: 'cookies' },
   },
@@ -61,6 +61,8 @@ export interface LocaleRoutes {
   signIn: string;
   signUp: string;
   account: string;
+  /** Moderation console (not indexed, not in the sitemap). */
+  admin: string;
   /** Supabase email-confirmation / magic-link return URL. */
   authCallback: string;
 }
@@ -84,6 +86,7 @@ function build(locale: Locale): LocaleRoutes {
     signIn: `${prefix}/${pages.signIn}`,
     signUp: `${prefix}/${pages.signUp}`,
     account: `${prefix}/${pages.account}`,
+    admin: `${prefix}/${pages.admin}`,
     authCallback: `${prefix}/auth/callback`,
   };
 }

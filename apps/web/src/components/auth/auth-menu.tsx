@@ -3,12 +3,13 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState } from 'react';
-import { LogOut, UserRound } from 'lucide-react';
+import { LogOut, ShieldCheck, UserRound } from 'lucide-react';
 import { getDictionary, type Locale } from '@/i18n';
 import { routes } from '@/i18n/routes';
 import { signOutQuietly } from '@/lib/auth/complete';
 import { withNext } from '@/lib/auth/next-path';
 import { useAuth } from './use-auth';
+import { useIsAdmin } from './use-is-admin';
 
 /**
  * Header account entry: "Sign in" when signed out (returns to the current
@@ -19,6 +20,7 @@ export function AuthMenu({ locale }: { locale: Locale }) {
   const t = getDictionary(locale).authMenu;
   const r = routes(locale);
   const auth = useAuth();
+  const isAdmin = useIsAdmin(auth.status === 'signedIn' ? auth.user.id : null);
   const pathname = usePathname();
   const router = useRouter();
   const menuId = useId();
@@ -97,6 +99,14 @@ export function AuthMenu({ locale }: { locale: Locale }) {
               {t.account}
             </Link>
           </li>
+          {isAdmin && (
+            <li>
+              <Link href={r.admin} className="flex min-h-11 items-center gap-2 rounded-xl px-3 font-medium hover:bg-surface-muted">
+                <ShieldCheck className="h-4 w-4 text-ink-muted" aria-hidden="true" />
+                {t.admin}
+              </Link>
+            </li>
+          )}
           <li>
             <button
               type="button"

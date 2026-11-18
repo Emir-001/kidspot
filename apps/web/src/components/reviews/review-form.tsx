@@ -2,7 +2,7 @@
 
 import Image from 'next/image';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
-import { ImagePlus, LoaderCircle, X } from 'lucide-react';
+import { ImagePlus, Info, LoaderCircle, X } from 'lucide-react';
 import type { Review } from '@kidspot/shared-types';
 import { getDictionary, type Locale } from '@/i18n';
 import { AccountApiError, accountApi, uploadToSignedUrl, type AccountErrorKind } from '@/lib/account-api';
@@ -296,6 +296,12 @@ export function ReviewForm({ locale, venueId, existing, onSubmitted, onConflict,
               </li>
             ))}
           </ul>
+        )}
+        {photos.some((p) => p.kind === 'new') && (
+          <p className="mt-3 flex items-start gap-1.5 text-sm font-medium text-ink">
+            <Info className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+            {f.photosReviewNote}
+          </p>
         )}
         {photos.length < MAX_REVIEW_PHOTOS && (
           <div className="mt-3">

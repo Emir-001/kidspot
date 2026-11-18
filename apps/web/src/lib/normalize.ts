@@ -12,9 +12,10 @@ import type {
   OpeningHours,
   Paginated,
   PriceRange,
-  Review,
+  ReviewPhotoItem,
   VenuePhoto,
   VenueType,
+  WebReview,
   WebVenueDetail,
   WebVenueSummary,
 } from './types';
@@ -156,7 +157,20 @@ export function normalizeVenueDetail(raw: unknown): WebVenueDetail {
   };
 }
 
-export function normalizeReview(raw: unknown): Review {
+function photoItems(raw: unknown): ReviewPhotoItem[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const items: ReviewPhotoItem[] = [];
+  for (const item of raw) {
+    if (!isObject(item)) continue;
+    const id = str(item.id);
+    const url = str(item.url);
+    if (!id || !url) continue;
+    items.push({ id, url, status: item.status === 'pending' || item.status === 'rejected' ? item.status : 'approved' });
+  }
+  return items;
+}
+
+export function normalizeReview(raw: unknown): WebReview {
   if (!isObject(raw)) throw new InvalidPayloadError('review is not an object');
   const id = str(raw.id);
   const overall = num(raw.overallRating);
@@ -177,6 +191,7 @@ export function normalizeReview(raw: unknown): Review {
     // Public lists only contain published reviews; the author's own may be pending/rejected.
     status: raw.status === 'pending' || raw.status === 'rejected' ? raw.status : 'published',
     createdAt: str(raw.createdAt) ?? new Date(0).toISOString(),
+    ...(Array.isArray(raw.photoItems) ? { photoItems: photoItems(raw.photoItems) } : {}),
   };
 }
 

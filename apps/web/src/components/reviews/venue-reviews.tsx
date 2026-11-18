@@ -4,8 +4,8 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { ArrowRight, Flag, MessageSquareText, PencilLine, Sparkles, ThumbsUp, Trash2 } from 'lucide-react';
-import type { Paginated, Review } from '@kidspot/shared-types';
+import { ArrowRight, Flag, ImageOff, MessageSquareText, PencilLine, Sparkles, ThumbsUp, Trash2 } from 'lucide-react';
+import type { Paginated } from '@kidspot/shared-types';
 import { getDictionary, type Locale } from '@/i18n';
 import { routes } from '@/i18n/routes';
 import { AccountApiError, accountApi, REPORT_REASONS, type AccountErrorKind, type ReportReason } from '@/lib/account-api';
@@ -13,7 +13,7 @@ import { withNext } from '@/lib/auth/next-path';
 import { getAccessToken } from '@/lib/supabase/client';
 import { formatDate, formatRating } from '@/lib/format';
 import { normalizeReview } from '@/lib/normalize';
-import type { DataSource } from '@/lib/types';
+import type { DataSource, WebReview } from '@/lib/types';
 import { ConfirmDialog } from '../confirm-dialog';
 import { Notice } from '../form-bits';
 import { Stars } from '../rating';
@@ -25,7 +25,7 @@ interface VenueReviewsProps {
   venueId: string;
   source: DataSource;
   /** `null` = the list could not be loaded. */
-  initial: Paginated<Review> | null;
+  initial: Paginated<WebReview> | null;
   /** Section heading, rendered next to the "Write a review" button. */
   children: ReactNode;
   /** Venue text is Turkish; marks it on other-language pages. */
@@ -33,7 +33,7 @@ interface VenueReviewsProps {
 }
 
 type Banner =
-  | { kind: 'published' | 'pending' | 'updated' | 'deleted' }
+  | { kind: 'published' | 'pending' | 'updated' | 'deleted'; withPhotos?: boolean }
   | { kind: 'already' }
   | { kind: 'error'; reason: AccountErrorKind };
 
@@ -51,8 +51,8 @@ export function VenueReviews({ locale, venueId, source, initial, children, conte
   const panelId = useId();
   const bannerRef = useRef<HTMLDivElement>(null);
 
-  const [items, setItems] = useState<Review[]>(initial?.items ?? []);
-  const [mine, setMine] = useState<Review | null>(null);
+  const [items, setItems] = useState<WebReview[]>(initial?.items ?? []);
+  const [mine, setMine] = useState<WebReview | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [notePanel, setNotePanel] = useState(false);
   const [banner, setBanner] = useState<Banner | null>(null);
@@ -111,7 +111,10 @@ export function VenueReviews({ locale, venueId, source, initial, children, conte
     } else {
       setItems((prev) => prev.filter((x) => x.id !== review.id));
     }
-    announce({ kind: mode === 'updated' && review.status === 'published' ? 'updated' : review.status === 'published' ? 'published' : 'pending' });
+    announce({
+      kind: mode === 'updated' && review.status === 'published' ? 'updated' : review.status === 'published' ? 'published' : 'pending',
+      withPhotos: review.photos.length > 0,
+    });
   };
 
   const onDelete = async () => {
@@ -161,6 +164,9 @@ export function VenueReviews({ locale, venueId, source, initial, children, conte
           }
         >
           {banner.kind === 'published' && <p>{f.publishedBody}</p>}
+          {(banner.kind === 'published' || banner.kind === 'updated') && banner.withPhotos && (
+            <p className={banner.kind === 'published' ? 'mt-1' : undefined}>{f.publishedPhotosNote}</p>
+          )}
           {banner.kind === 'pending' && (
             <p>
               {f.pendingBody}{' '}
@@ -281,6 +287,7 @@ export function VenueReviews({ locale, venueId, source, initial, children, conte
                   review={review}
                   locale={locale}
                   contentLang={contentLang}
+                  ensureSignedIn={canReview && auth.status !== 'unavailable' ? ensureSignedIn : undefined}
                   actions={
                     canReview && auth.status !== 'unavailable' ? (
                       <ReviewActions
@@ -322,10 +329,13 @@ function ReviewCard({
   actions,
   label,
   highlight = false,
+  ensureSignedIn,
 }: {
-  review: Review;
+  review: WebReview;
   locale: Locale;
   contentLang?: string;
+  /** Enables "Report" on this review's photos (a review by someone else, signed-in flow). */
+  ensureSignedIn?: () => Promise<boolean>;
   actions?: ReactNode;
   label?: string;
   highlight?: boolean;
@@ -352,18 +362,7 @@ function ReviewCard({
           {review.comment}
         </p>
       )}
-      {review.photos.length > 0 && (
-        <ul className="mt-3 flex flex-wrap gap-2">
-          {review.photos.map((url, index) => (
-            <li key={url} className="relative h-20 w-20 overflow-hidden rounded-lg border border-line bg-surface-muted">
-              <a href={url} target="_blank" rel="noopener noreferrer" className="block h-full w-full">
-                <Image src={url} alt={t.reviewForm.reviewPhotoAlt(index + 1)} fill sizes="5rem" className="object-cover" />
-                <span className="sr-only"> {t.common.externalLinkHint}</span>
-              </a>
-            </li>
-          ))}
-        </ul>
-      )}
+      <ReviewPhotos review={review} locale={locale} showStatus={highlight} ensureSignedIn={ensureSignedIn} />
       <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-ink-muted">
           {review.visitDate && <span>{t.venue.visitDate(formatDate(review.visitDate, locale))}</span>}
@@ -381,7 +380,7 @@ function ReviewActions({
   locale,
   ensureSignedIn,
 }: {
-  review: Review;
+  review: WebReview;
   locale: Locale;
   ensureSignedIn: () => Promise<boolean>;
 }) {
@@ -390,8 +389,7 @@ function ReviewActions({
   const [helped, setHelped] = useState(false);
   const [helpBusy, setHelpBusy] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
-  const [reason, setReason] = useState<ReportReason | ''>('');
-  const [reportState, setReportState] = useState<'idle' | 'busy' | 'sent' | 'reasonRequired' | AccountErrorKind>('idle');
+  const [reportSent, setReportSent] = useState(false);
   const [message, setMessage] = useState<string>('');
 
   const onHelpful = async () => {
@@ -412,18 +410,6 @@ function ReviewActions({
     }
   };
 
-  const onReport = async () => {
-    if (!reason) return setReportState('reasonRequired');
-    setReportState('busy');
-    try {
-      await accountApi.report(review.id, reason);
-      setReportState('sent');
-    } catch (error) {
-      const kind = errorKind(error);
-      setReportState(kind === 'conflict' ? 'sent' : kind);
-    }
-  };
-
   return (
     <div className="w-full sm:w-auto">
       <div className="flex flex-wrap justify-end gap-1">
@@ -437,7 +423,7 @@ function ReviewActions({
           <ThumbsUp className={`h-4 w-4 ${helped ? 'fill-current' : ''}`} aria-hidden="true" />
           {helped ? f.helpfulDone : f.helpful}
         </button>
-        {reportState !== 'sent' && (
+        {!reportSent && (
           <button
             type="button"
             className="btn btn-ghost px-3 text-ink-muted"
@@ -455,42 +441,175 @@ function ReviewActions({
       <p aria-live="polite" className="text-right text-sm text-danger empty:hidden">
         {message}
       </p>
-      {reportState === 'sent' ? (
+      {reportSent ? (
         <p role="status" className="mt-2 text-right text-sm font-medium text-success">
           {f.reportSent}
         </p>
       ) : (
-        <div id={`${id}-report`} hidden={!reportOpen} className="mt-3 rounded-xl border border-line bg-surface-muted p-4 text-left [&[hidden]]:hidden">
-          <fieldset>
-            <legend className="text-sm font-semibold">{f.reportTitle}</legend>
-            <div className="mt-2 space-y-1">
-              {REPORT_REASONS.map((value) => (
-                <label key={value} className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
-                  <input
-                    type="radio"
-                    name={`${id}-reason`}
-                    value={value}
-                    className="h-5 w-5 shrink-0 accent-[var(--primary)]"
-                    checked={reason === value}
-                    onChange={() => {
-                      setReason(value);
-                      if (reportState === 'reasonRequired') setReportState('idle');
-                    }}
-                  />
-                  {f.reportReasons[value]}
-                </label>
-              ))}
-            </div>
-          </fieldset>
-          {reportState !== 'idle' && reportState !== 'busy' && (
-            <p role="alert" className="mt-2 text-sm font-medium text-danger">
-              {f.errors[reportState]}
-            </p>
-          )}
-          <button type="button" className="btn btn-primary mt-3" onClick={onReport} disabled={reportState === 'busy'}>
-            {reportState === 'busy' ? f.submitting : f.reportSubmit}
-          </button>
+        <div id={`${id}-report`} hidden={!reportOpen} className="mt-3 [&[hidden]]:hidden">
+          <ReportForm
+            locale={locale}
+            title={f.reportTitle}
+            onSubmit={(reason) => accountApi.report(review.id, reason)}
+            onSent={() => setReportSent(true)}
+          />
         </div>
+      )}
+    </div>
+  );
+}
+
+/** Reason picker + submit, shared by "report review" and "report photo". A 409 counts as sent. */
+function ReportForm({
+  locale,
+  title,
+  onSubmit,
+  onSent,
+}: {
+  locale: Locale;
+  title: string;
+  onSubmit: (reason: ReportReason) => Promise<unknown>;
+  onSent: () => void;
+}) {
+  const f = getDictionary(locale).reviewForm;
+  const id = useId();
+  const [reason, setReason] = useState<ReportReason | ''>('');
+  const [state, setState] = useState<'idle' | 'busy' | 'reasonRequired' | AccountErrorKind>('idle');
+
+  const submit = async () => {
+    if (!reason) return setState('reasonRequired');
+    setState('busy');
+    try {
+      await onSubmit(reason);
+      onSent();
+    } catch (error) {
+      const kind = errorKind(error);
+      if (kind === 'conflict') onSent();
+      else setState(kind);
+    }
+  };
+
+  return (
+    <div className="rounded-xl border border-line bg-surface-muted p-4 text-left">
+      <fieldset>
+        <legend className="text-sm font-semibold">{title}</legend>
+        <div className="mt-2 space-y-1">
+          {REPORT_REASONS.map((value) => (
+            <label key={value} className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
+              <input
+                type="radio"
+                name={`${id}-reason`}
+                value={value}
+                className="h-5 w-5 shrink-0 accent-[var(--primary)]"
+                checked={reason === value}
+                onChange={() => {
+                  setReason(value);
+                  if (state === 'reasonRequired') setState('idle');
+                }}
+              />
+              {f.reportReasons[value]}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      {state !== 'idle' && state !== 'busy' && (
+        <p role="alert" className="mt-2 text-sm font-medium text-danger">
+          {f.errors[state]}
+        </p>
+      )}
+      <button type="button" className="btn btn-primary mt-3" onClick={submit} disabled={state === 'busy'}>
+        {state === 'busy' ? f.submitting : f.reportSubmit}
+      </button>
+    </div>
+  );
+}
+
+/**
+ * Review photo thumbnails. Photos of other people's reviews get a "Report"
+ * button (when the API sent photo ids); the author's own photos show their
+ * moderation status.
+ */
+function ReviewPhotos({
+  review,
+  locale,
+  showStatus,
+  ensureSignedIn,
+}: {
+  review: WebReview;
+  locale: Locale;
+  showStatus: boolean;
+  ensureSignedIn?: () => Promise<boolean>;
+}) {
+  const t = getDictionary(locale);
+  const f = t.reviewForm;
+  const [reporting, setReporting] = useState<string | null>(null);
+  const [sent, setSent] = useState(false);
+
+  const photos = review.photoItems ?? review.photos.map((url) => ({ id: null, url, status: 'approved' as const }));
+  if (photos.length === 0) return null;
+  const reportable = ensureSignedIn !== undefined && !showStatus && !sent;
+
+  return (
+    <div className="mt-3">
+      <ul className="flex flex-wrap gap-3">
+        {photos.map((photo, index) => (
+          <li key={photo.id ?? photo.url} className="flex w-20 flex-col items-stretch gap-1">
+            <div className="relative h-20 w-20 overflow-hidden rounded-lg border border-line bg-surface-muted">
+              {photo.status === 'rejected' ? (
+                <span className="grid h-full w-full place-items-center text-ink-muted">
+                  <ImageOff className="h-6 w-6" aria-hidden="true" />
+                </span>
+              ) : (
+                <a href={photo.url} target="_blank" rel="noopener noreferrer" className="block h-full w-full">
+                  <Image src={photo.url} alt={f.reviewPhotoAlt(index + 1)} fill sizes="5rem" className="object-cover" />
+                  <span className="sr-only"> {t.common.externalLinkHint}</span>
+                </a>
+              )}
+            </div>
+            {showStatus && review.photoItems && (
+              <span
+                className={`chip justify-center px-1 text-xs ${photo.status === 'approved' ? 'bg-success-soft' : photo.status === 'pending' ? 'bg-accent-soft text-accent-strong' : 'bg-danger-soft text-danger'}`}
+                aria-label={f.photoStatusLabel(index + 1, f.photoStatus[photo.status])}
+              >
+                {f.photoStatus[photo.status]}
+              </span>
+            )}
+            {reportable && photo.id && (
+              <button
+                type="button"
+                className="btn btn-ghost min-h-11 px-1 text-xs text-ink-muted"
+                aria-expanded={reporting === photo.id}
+                aria-label={f.reportPhotoLabel(index + 1)}
+                onClick={async () => {
+                  if (reporting === photo.id) return setReporting(null);
+                  if (await ensureSignedIn()) setReporting(photo.id);
+                }}
+              >
+                <Flag className="h-3.5 w-3.5" aria-hidden="true" />
+                {f.report}
+              </button>
+            )}
+          </li>
+        ))}
+      </ul>
+      {reporting && !sent && (
+        <div className="mt-3">
+          <ReportForm
+            key={reporting}
+            locale={locale}
+            title={f.reportPhotoTitle}
+            onSubmit={(reason) => accountApi.reportPhoto(reporting, reason)}
+            onSent={() => {
+              setSent(true);
+              setReporting(null);
+            }}
+          />
+        </div>
+      )}
+      {sent && (
+        <p role="status" className="mt-2 text-sm font-medium text-success">
+          {f.reportSent}
+        </p>
       )}
     </div>
   );

@@ -20,6 +20,20 @@ import type {
 
 export type { OpeningHours, Paginated, PriceRange, Review, VenuePhoto, VenueType };
 
+/** A review photo with its id (for reporting) and moderation status. */
+export interface ReviewPhotoItem {
+  id: string;
+  url: string;
+  status: 'pending' | 'approved' | 'rejected';
+}
+
+/**
+ * Review plus `photoItems`, which the API adds next to `photos` (URLs only).
+ * Public lists carry approved photos only; the author's own views carry all.
+ * Absent on older API versions and on sample data.
+ */
+export type WebReview = Review & { photoItems?: ReviewPhotoItem[] };
+
 export type AgeRangeKey = '0-2' | '3-5' | '6-8' | '9-12';
 
 export interface WebVenueExtras {
