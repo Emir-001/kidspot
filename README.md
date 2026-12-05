@@ -258,7 +258,7 @@ pull requests (older runs on the same ref are cancelled; no secrets needed):
 | Job | What it runs |
 |---|---|
 | `api` | shared-types build, API lint (`tsc --noEmit`), jest, `nest build` |
-| `api-db` | PostGIS service container: `db:migrate`, revert every migration (one `db:revert` per `.down.sql`), `db:migrate` again, `db:seed` — catches broken down migrations and schema drift |
+| `api-db` | PostGIS service container: `db:migrate`, revert every migration (one `db:revert` per `.down.sql`), `db:migrate` again, `db:check-entities` (TypeORM entities must match the migrated schema, see `docs/ORM.md`), `db:seed` — catches broken down migrations and schema drift |
 | `web` | ESLint + `tsc`, vitest, `next build` against an unreachable API (fallback data) and no Supabase env |
 | `mobile` | `flutter pub get`, `flutter analyze`, `flutter test` — only when `apps/mobile/**` changed |
 | `docker` | builds the API image (not pushed) |

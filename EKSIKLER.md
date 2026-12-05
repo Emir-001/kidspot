@@ -33,7 +33,7 @@
 - [x] Yorum silinince fotoğrafları storage'da kalıyor (yetim dosya). `reviews.service.ts:303`
 - [x] JWT `iss` (issuer) doğrulanmıyor. `supabase-jwt.service.ts:94`
 - [x] `DEV_AUTH_BYPASS` yalnızca `NODE_ENV !== 'production'` ile korunuyor; prod'da NODE_ENV unutulursa kimlik taklidi açık kalır. `jwt-auth.guard.ts:23`
-- [x] DB SSL doğrulaması kapalı (`rejectUnauthorized:false`). `database.service.ts:23`
+- [x] DB SSL doğrulaması kapalı (`rejectUnauthorized:false`). `services/api/src/database/ssl.ts`
 - [ ] Mekan düzenleme sonrası yeniden moderasyon yok; her onboarded kullanıcı mekan oluşturabiliyor (spam riski).
 - [x] Aynı kullanıcı aynı yorumu tekrar tekrar bildirebiliyor (unique kısıt yok).
 - [x] Env doğrulama şeması yok (yalnızca DATABASE_URL kontrol ediliyor).
@@ -59,7 +59,7 @@
 
 ### Testler
 - [ ] Web: `sign-in-form`, `auth-callback`, `proxy.ts`, `account-view`, `venue-reviews`, `review-form`, `normalize`, `opening-hours`, `ratings`, `geo`, `seo`, `cookie-consent` testsiz.
-- [ ] API: tüm controller'lar, `search.service`, `uploads.service`, `database.service` (transaction rollback), `http-exception.filter` testsiz; Jest e2e yok (yalnızca manuel `scripts/e2e-auth-review.mjs`).
+- [ ] API: tüm controller'lar, `search.service`, `uploads.service`, `database.service` (advisory lock), `http-exception.filter` testsiz; Jest e2e yok (yalnızca manuel `scripts/e2e-auth-review.mjs`).
 - [ ] Mobil: tek test dosyası var.
 
 ## 🟢 Düşük öncelik / sonraki fazlar
