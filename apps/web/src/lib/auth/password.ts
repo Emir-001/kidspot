@@ -1,21 +1,24 @@
 import { getSupabaseBrowserClient } from '../supabase/client';
 import { mapAuthError, type AuthFormError } from './supabase-errors';
-import { MIN_PASSWORD_LENGTH } from './signup';
+import { passwordRuleError } from './password-rules';
 
 export interface NewPasswordValues {
   password: string;
   confirm: string;
 }
 export type NewPasswordErrors = {
-  password?: 'passwordRequired' | 'passwordTooShort';
+  password?: 'passwordRequired' | 'passwordTooShort' | 'passwordWeak';
   confirm?: 'confirmRequired' | 'passwordMismatch';
 };
 
-/** Password reset / change: length rule plus an exact-match confirmation. */
+/** Password reset / change: the server's password policy plus an exact-match confirmation. */
 export function validateNewPassword({ password, confirm }: NewPasswordValues): NewPasswordErrors {
   const errors: NewPasswordErrors = {};
   if (password === '') errors.password = 'passwordRequired';
-  else if (password.length < MIN_PASSWORD_LENGTH) errors.password = 'passwordTooShort';
+  else {
+    const passwordError = passwordRuleError(password);
+    if (passwordError) errors.password = passwordError;
+  }
   if (confirm === '') errors.confirm = 'confirmRequired';
   else if (!errors.password && confirm !== password) errors.confirm = 'passwordMismatch';
   return errors;

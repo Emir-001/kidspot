@@ -108,7 +108,7 @@ export function PhotoViewer({ locale, photo, onClose }: PhotoViewerProps) {
     >
       {photo && (
         <div className="relative">
-          <div className="relative h-[min(70vh,40rem)] w-full overflow-hidden rounded-t-2xl bg-surface-muted">
+          <div className="relative h-[min(70dvh,40rem)] w-full overflow-hidden rounded-t-2xl bg-surface-muted">
             <Image src={photo.url} alt={photo.alt} fill sizes="(min-width: 900px) 56rem, 95vw" className="object-contain" />
           </div>
           <div className="flex justify-end p-3">

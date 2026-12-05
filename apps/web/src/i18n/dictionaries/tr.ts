@@ -32,6 +32,14 @@ export const tr = {
     switchLanguage: 'English',
     switchLanguageLabel: 'Switch to English',
     switchLanguageLang: 'en',
+    /** Mobile bottom tab bar. */
+    bottom: {
+      label: 'Hızlı gezinme',
+      home: 'Ana sayfa',
+      explore: 'Keşfet',
+      map: 'Harita',
+      account: 'Hesabım',
+    },
   },
   home: {
     badge: 'Ebeveynler için mekan rehberi',
@@ -164,6 +172,9 @@ export const tr = {
     apply: 'Filtrele',
     clear: 'Filtreleri temizle',
     updating: 'Sonuçlar güncelleniyor…',
+    activeCount: (n: number) => `(${n} etkin)`,
+    close: 'Filtreleri kapat',
+    showResults: (n: number) => (n === 0 ? 'Sonuç yok' : `${n} sonucu göster`),
   },
   explore: {
     title: 'Çocuk dostu mekanları keşfedin',
@@ -340,6 +351,15 @@ export const tr = {
     haveAccount: 'Zaten hesabınız var mı?',
     signInLink: 'Giriş yapın',
     passwordHint: 'En az 8 karakter. Harf, rakam ve sembolleri karıştırmak şifrenizi güçlendirir.',
+    passwordRules: {
+      title: 'Şifrenizde olması gerekenler',
+      length: 'En az 8 karakter',
+      lower: 'Küçük harf (a–z)',
+      upper: 'Büyük harf (A–Z)',
+      digit: 'Rakam (0–9)',
+      met: 'tamam',
+      unmet: 'eksik',
+    },
     strengthLabel: 'Şifre gücü',
     strength: { weak: 'Zayıf', medium: 'Orta', strong: 'Güçlü' },
     displayNameLabel: 'Görünen ad (isteğe bağlı)',
@@ -421,7 +441,9 @@ export const tr = {
       invalidCredentials: 'E-posta adresi veya şifre hatalı.',
       emailNotConfirmed:
         'E-posta adresiniz henüz onaylanmadı. Gelen kutunuzdaki bağlantıyı açın ya da yeni bağlantı isteyin.',
-      weakPassword: 'Bu şifre kabul edilmedi. Daha uzun ve tahmin edilmesi zor bir şifre seçin.',
+      passwordWeak: 'Şifreniz en az bir küçük harf (a–z), bir büyük harf (A–Z) ve bir rakam (0–9) içermeli.',
+      weakPassword:
+        'Bu şifre kabul edilmedi. En az 8 karakterli olmalı ve en az bir küçük harf (a–z), bir büyük harf (A–Z) ve bir rakam (0–9) içermeli.',
       rateLimited: 'Çok fazla deneme yapıldı. Lütfen birkaç dakika sonra tekrar deneyin.',
       network: 'Sunucuya ulaşılamadı. İnternet bağlantınızı kontrol edip tekrar deneyin.',
       server: 'Şu anda işleminizi tamamlayamadık. Lütfen birkaç dakika sonra tekrar deneyin.',
@@ -651,6 +673,9 @@ export const tr = {
   cookies: {
     title: 'Çerez tercihleriniz',
     body: 'Sitenin çalışması için zorunlu çerezler kullanırız. “Tümünü kabul et” derseniz, siteyi iyileştirmek için PostHog (AB bölgesi) ile anonim kullanım istatistikleri de toplarız; reddederseniz hiçbir ölçüm yapılmaz. Çerezsiz ve kişisel veri içermeyen hata izleme her durumda çalışır. Tercihinizi istediğiniz zaman sayfanın altındaki “Çerez tercihleri” bağlantısından değiştirebilirsiniz.',
+    /** Short version for small screens (the full text is shown from the `md` breakpoint). */
+    bodyShort:
+      'Zorunlu çerezler kullanırız. Kabul ederseniz anonim kullanım istatistikleri de toplarız; reddederseniz hiçbir ölçüm yapılmaz.',
     policyLink: 'Çerezler hakkında',
     rejectAll: 'Tümünü reddet',
     necessaryOnly: 'Yalnızca zorunlu',

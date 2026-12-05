@@ -9,7 +9,7 @@ export function SiteHeader({ locale = defaultLocale }: { locale?: Locale }) {
   const t = getDictionary(locale);
   const r = routes(locale);
   return (
-    <header className="sticky top-0 z-30 border-b border-line bg-canvas/95 backdrop-blur supports-[backdrop-filter]:bg-canvas/85">
+    <header className="sticky top-0 z-30 border-b border-line bg-canvas/95 pt-[env(safe-area-inset-top)] backdrop-blur supports-[backdrop-filter]:bg-canvas/85">
       <div className="container-page flex h-16 items-center justify-between gap-4">
         <Link href={r.home} className="-ml-1 rounded-lg px-1 py-1" aria-label={`${t.meta.siteName} — ${t.common.home}`}>
           {/* The link has an accessible name, so the wordmark can give way on narrow phones. */}
@@ -17,7 +17,8 @@ export function SiteHeader({ locale = defaultLocale }: { locale?: Locale }) {
         </Link>
         <nav aria-label={t.nav.label}>
           <ul className="flex items-center gap-1 sm:gap-2">
-            <li>
+            {/* Phones reach Explore from the bottom tab bar. */}
+            <li className="max-md:hidden">
               <Link href={r.explore} className="btn btn-ghost px-2 sm:px-3">
                 {t.nav.explore}
               </Link>

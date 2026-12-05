@@ -30,6 +30,10 @@
   --focus: #0f6b63;
   --shadow-color: 31 42 48;
 
+  /* App chrome heights (mobile). Safe-area insets need `viewport-fit=cover` (root-shell). */
+  --header-h: calc(4rem + env(safe-area-inset-top, 0px));
+  --bottom-nav-h: calc(4rem + env(safe-area-inset-bottom, 0px));
+
   color-scheme: light;
 }
 
@@ -86,12 +90,24 @@
   --color-focus: var(--focus);
 
   --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 @layer base {
   html {
     -webkit-text-size-adjust: 100%;
     text-rendering: optimizeLegibility;
+    /* No grey flash on tap; every control has its own :active / focus state. */
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* No double-tap-zoom wait on controls, so taps register immediately. */
+  a,
+  button,
+  label,
+  summary,
+  [role='button'] {
+    touch-action: manipulation;
   }
 
   body {
@@ -130,12 +146,15 @@
     width: 100%;
     max-width: 72rem;
     margin-inline: auto;
-    padding-inline: 1rem;
+    /* Landscape phones: keep content clear of the notch / rounded corners. */
+    padding-left: max(1rem, env(safe-area-inset-left));
+    padding-right: max(1rem, env(safe-area-inset-right));
   }
 
   @media (min-width: 640px) {
     .container-page {
-      padding-inline: 1.5rem;
+      padding-left: max(1.5rem, env(safe-area-inset-left));
+      padding-right: max(1.5rem, env(safe-area-inset-right));
     }
   }
 
@@ -154,6 +173,9 @@
     line-height: 1.25;
     text-decoration: none;
     cursor: pointer;
+    /* A long-press on a control must not select its label. */
+    user-select: none;
+    -webkit-user-select: none;
     transition:
       background-color 150ms ease,
       border-color 150ms ease,
@@ -175,8 +197,37 @@
     color: var(--on-primary);
   }
 
-  .btn-primary:hover:not(:disabled) {
+  /* Hover styles only where a real pointer can hover; touch taps would leave them stuck. */
+  @media (hover: hover) and (pointer: fine) {
+    .btn-primary:hover:not(:disabled) {
+      background-color: var(--primary-hover);
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+      background-color: var(--surface-muted);
+    }
+
+    .btn-danger:hover:not(:disabled) {
+      background-color: color-mix(in srgb, var(--danger) 85%, var(--ink));
+    }
+
+    .btn-ghost:hover:not(:disabled) {
+      background-color: var(--primary-soft);
+    }
+
+    .link:hover {
+      text-decoration-thickness: 2px;
+    }
+  }
+
+  /* Touch press feedback for the colour-only button states above. */
+  .btn-primary:active:not(:disabled) {
     background-color: var(--primary-hover);
+  }
+
+  .btn-secondary:active:not(:disabled),
+  .btn-ghost:active:not(:disabled) {
+    background-color: var(--surface-muted);
   }
 
   .btn-secondary {
@@ -185,26 +236,14 @@
     border-color: var(--line-strong);
   }
 
-  .btn-secondary:hover:not(:disabled) {
-    background-color: var(--surface-muted);
-  }
-
   .btn-danger {
     background-color: var(--danger);
     color: var(--surface);
   }
 
-  .btn-danger:hover:not(:disabled) {
-    background-color: color-mix(in srgb, var(--danger) 85%, var(--ink));
-  }
-
   .btn-ghost {
     background-color: transparent;
     color: var(--primary);
-  }
-
-  .btn-ghost:hover:not(:disabled) {
-    background-color: var(--primary-soft);
   }
 
   /* Form controls */
@@ -341,10 +380,6 @@
     text-decoration: underline;
     text-decoration-thickness: 1px;
     text-underline-offset: 3px;
-  }
-
-  .link:hover {
-    text-decoration-thickness: 2px;
   }
 
   .skeleton {
@@ -525,5 +560,87 @@
 @media (prefers-reduced-motion: reduce) {
   .ks-popover:not([hidden]) {
     animation: ks-fade-in 150ms ease-out;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+ * Mobile app shell (below the `md` breakpoint)
+ * ------------------------------------------------------------------------- */
+
+/* iOS zooms into any focused field under 16px; keep every text field at 16px on touch screens. */
+@media (pointer: coarse) {
+  input:not([type='checkbox'], [type='radio'], [type='range'], [type='hidden']),
+  select,
+  textarea {
+    font-size: max(1rem, 16px);
+  }
+}
+
+@media (max-width: 767.98px) {
+  /* Room for the fixed bottom tab bar, so the footer is never hidden behind it. */
+  body {
+    padding-bottom: var(--bottom-nav-h);
+  }
+
+  /* Explore full-screen map: the page behind it must not scroll or be reachable. */
+  html[data-explore-map] body {
+    overflow: hidden;
+  }
+
+  html[data-explore-map] body > footer {
+    display: none;
+  }
+}
+
+/* Bottom tab bar item: icon pill + label, press feedback on the pill. */
+.ks-tab {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.ks-tab-pill {
+  transition:
+    background-color 150ms ease,
+    transform 120ms var(--ease-out-strong);
+}
+
+.ks-tab:active .ks-tab-pill {
+  transform: scale(0.92);
+}
+
+/* Filter bottom sheet (mobile/tablet). Slides up from the bottom edge, exits instantly. */
+@media (max-width: 1023.98px) {
+  .ks-sheet {
+    transition: transform 320ms var(--ease-drawer);
+
+    @starting-style {
+      transform: translateY(100%);
+    }
+  }
+
+  .ks-sheet-backdrop {
+    transition: opacity 200ms ease-out;
+
+    @starting-style {
+      opacity: 0;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ks-tab:active .ks-tab-pill {
+    transform: none;
+  }
+}
+
+@media (max-width: 1023.98px) and (prefers-reduced-motion: reduce) {
+  .ks-sheet {
+    transition: opacity 150ms ease-out;
+
+    @starting-style {
+      transform: none;
+      opacity: 0;
+    }
   }
 }

@@ -124,7 +124,8 @@ export function NearbyButton({ active, locale, onLocate, onClear, geolocation }:
           )}
           {locating ? t.locating : t.button}
         </button>
-        <p id={hintId} className="text-sm text-ink-muted">
+        {/* Phones: still the button's description, just not taking a line above the results. */}
+        <p id={hintId} className="text-sm text-ink-muted max-md:sr-only">
           {t.hint}
         </p>
       </div>

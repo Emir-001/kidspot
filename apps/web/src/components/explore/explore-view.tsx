@@ -2,17 +2,24 @@
 
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { useMemo, useState, useSyncExternalStore, useTransition } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { useEffect, useId, useMemo, useState, useSyncExternalStore, useTransition } from 'react';
 import { ChevronLeft, ChevronRight, List, Map as MapIcon, SearchX } from 'lucide-react';
 import { defaultLocale, getDictionary, type Locale } from '@/i18n';
 import { routes } from '@/i18n/routes';
 import { track } from '@/lib/analytics';
-import { exploreHref, type GeoPoint, type VenueFilters } from '@/lib/filters';
+import {
+  exploreHref,
+  exploreViewHref,
+  parseView,
+  type ExploreView as View,
+  type GeoPoint,
+  type VenueFilters,
+} from '@/lib/filters';
 import { formatPlace } from '@/lib/format';
 import type { WebVenueSummary } from '@/lib/types';
 import { VenueCard } from '../venue-card';
-import { FiltersForm } from './filters-form';
+import { FiltersForm, FiltersToggle } from './filters-form';
 import { NearbyButton } from './nearby-button';
 
 const VenueMap = dynamic(() => import('../venue-map').then((m) => m.VenueMap), {
@@ -50,8 +57,11 @@ export function ExploreView({
   const t = getDictionary(locale);
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
-  const [view, setView] = useState<'list' | 'map'>('list');
+  const searchParams = useSearchParams();
+  // The view lives in the URL (`?gorunum=harita`) so the mobile tab bar can deep-link to the map.
+  const view = parseView(new URLSearchParams(searchParams.toString()));
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const panelId = useId();
   const isDesktop = useSyncExternalStore(
     subscribeDesktop,
     () => window.matchMedia(DESKTOP_QUERY).matches,
@@ -94,9 +104,22 @@ export function ExploreView({
     // uncontrolled fields and hidden lat/lng inputs reflect the new URL.
     setEmittedKey(remountForm ? null : href);
     startTransition(() => {
-      router.replace(href, { scroll: false });
+      router.replace(exploreViewHref(next, locale, view), { scroll: false });
     });
   };
+
+  // Switching list/map changes no data, so update the URL without a server round trip.
+  const setView = (next: View) => {
+    window.history.replaceState(null, '', exploreViewHref(filters, locale, next));
+  };
+
+  // Phones: the map is full screen; stop the page behind it from scrolling (CSS scopes this to < md).
+  useEffect(() => {
+    if (view !== 'map') return;
+    const root = document.documentElement;
+    root.setAttribute('data-explore-map', '');
+    return () => root.removeAttribute('data-explore-map');
+  }, [view]);
 
   // A location search replaces the city filter: "near me" and another city rarely overlap.
   const searchNear = (near: GeoPoint) =>
@@ -106,10 +129,13 @@ export function ExploreView({
   // Load MapLibre only when the map is actually visible.
   const showMap = isDesktop || view === 'map';
 
+  const mapMode = view === 'map';
+  const resultLabel = isPending ? t.filters.updating : t.filters.showResults(total);
+  const openFilters = () => setFiltersOpen(true);
+
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,0.85fr)]">
-      <div className="min-w-0 space-y-5">
-        <NearbyButton active={Boolean(filters.near)} locale={locale} onLocate={searchNear} onClear={clearNear} />
+      <div className="min-w-0 space-y-3 md:space-y-5">
         <FiltersForm
           key={formVersion}
           filters={filters}
@@ -117,10 +143,27 @@ export function ExploreView({
           locale={locale}
           onChange={navigate}
           open={filtersOpen}
-          onToggle={() => setFiltersOpen((v) => !v)}
+          onClose={() => setFiltersOpen(false)}
+          panelId={panelId}
+          resultLabel={resultLabel}
+          hideSearchOnMobile={mapMode}
         />
 
-        <div className="flex items-center justify-between gap-3">
+        <div className={`flex flex-wrap items-start gap-2 ${mapMode ? 'max-md:hidden' : ''}`}>
+          <FiltersToggle
+            filters={filters}
+            locale={locale}
+            open={filtersOpen}
+            panelId={panelId}
+            onClick={openFilters}
+            className="lg:hidden"
+          />
+          <div className={filters.near ? 'basis-full' : 'min-w-0 flex-1'}>
+            <NearbyButton active={Boolean(filters.near)} locale={locale} onLocate={searchNear} onClear={clearNear} />
+          </div>
+        </div>
+
+        <div className={`flex items-center justify-between gap-3 ${mapMode ? 'max-md:hidden' : ''}`}>
           <p className="text-sm font-medium" aria-live="polite" aria-atomic="true">
             {isPending ? t.filters.updating : t.explore.resultCount(total)}
           </p>
@@ -162,10 +205,17 @@ export function ExploreView({
               </Link>
             </div>
           ) : (
-            <ul className="grid gap-4 sm:grid-cols-2">
+            <ul className="grid gap-3 md:grid-cols-2 md:gap-4">
               {venues.map((venue, index) => (
                 <li key={venue.id}>
-                  <VenueCard venue={venue} locale={locale} headingLevel="h2" showOpenNow priority={index < 2} />
+                  <VenueCard
+                    venue={venue}
+                    locale={locale}
+                    headingLevel="h2"
+                    showOpenNow
+                    compactOnMobile
+                    priority={index < 2}
+                  />
                 </li>
               ))}
             </ul>
@@ -195,16 +245,44 @@ export function ExploreView({
         </div>
       </div>
 
-      <div className={`${view === 'list' ? 'hidden lg:block' : ''}`}>
-        <div className="lg:sticky lg:top-20">
+      {/* Phones in map view: the map fills the screen between the header and the tab bar. */}
+      <div
+        className={
+          mapMode
+            ? 'max-md:fixed max-md:inset-x-0 max-md:bottom-[var(--bottom-nav-h)] max-md:top-[var(--header-h)] max-md:z-20 max-md:bg-canvas'
+            : 'hidden lg:block'
+        }
+      >
+        <div className="max-md:h-full lg:sticky lg:top-20">
           {showMap && (
             <VenueMap
               venues={mapVenues}
               locale={locale}
-              className="h-[70dvh] min-h-80 lg:h-[calc(100dvh-7rem)]"
+              className="h-[70dvh] min-h-80 max-md:h-full max-md:min-h-0 max-md:rounded-none max-md:border-0 lg:h-[calc(100dvh-7rem)]"
             />
           )}
         </div>
+        {mapMode && (
+          <>
+            <div className="absolute left-3 top-3 z-10 md:hidden">
+              <FiltersToggle
+                filters={filters}
+                locale={locale}
+                open={filtersOpen}
+                panelId={panelId}
+                onClick={openFilters}
+                className="shadow-md"
+              />
+            </div>
+            <div className="absolute inset-x-0 bottom-10 z-10 flex justify-center md:hidden">
+              <button type="button" className="btn btn-primary rounded-full px-5 shadow-lg" onClick={() => setView('list')}>
+                <List className="h-4 w-4" aria-hidden="true" />
+                {t.explore.viewList}
+                <span className="font-normal opacity-90">· {t.explore.resultCount(total)}</span>
+              </button>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

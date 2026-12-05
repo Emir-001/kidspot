@@ -44,31 +44,36 @@ export function CookieBanner({ locale }: { locale?: Locale }) {
     setReopened(false);
   };
 
+  const button = 'btn btn-secondary min-h-11 px-2 text-sm leading-tight sm:px-4';
+
   return (
     <section
       aria-labelledby="cookie-banner-title"
-      className="fixed inset-x-0 bottom-0 z-50 border-t border-line bg-surface shadow-[0_-4px_16px_rgb(0_0_0/0.08)]"
+      // Phones: sits on top of the bottom tab bar and stays compact (short text, one row of buttons).
+      className="fixed inset-x-0 bottom-[var(--bottom-nav-h)] z-50 border-t border-line bg-surface shadow-[0_-4px_16px_rgb(0_0_0/0.08)] md:bottom-0 md:pb-[env(safe-area-inset-bottom)]"
     >
-      <div className="container-page flex flex-col gap-4 py-4 md:flex-row md:items-center md:justify-between md:gap-8">
+      <div className="container-page flex flex-col gap-3 py-3 md:flex-row md:items-center md:justify-between md:gap-8 md:py-4">
         <div className="max-w-2xl">
-          <h2 id="cookie-banner-title" ref={headingRef} tabIndex={-1} className="text-base font-semibold">
+          <h2 id="cookie-banner-title" ref={headingRef} tabIndex={-1} className="text-sm font-semibold md:text-base">
             {t.title}
           </h2>
-          <p className="mt-1 text-sm text-ink-muted">
-            {t.body}{' '}
+          <p className="mt-0.5 text-sm leading-snug text-ink-muted md:mt-1 md:leading-normal">
+            <span className="md:hidden">{t.bodyShort}</span>
+            <span className="max-md:hidden">{t.body}</span>{' '}
             <Link href={`${routes(locale).privacy}#${routes(locale).privacyAnchors.cookies}`} hrefLang={locale} className="link">
               {t.policyLink}
             </Link>
           </p>
         </div>
+        {/* Same style, size and order weight for all three choices: rejecting is as easy as accepting. */}
         <div className="grid grid-cols-3 gap-2 md:w-auto md:shrink-0">
-          <button type="button" className="btn btn-secondary px-2 text-sm sm:px-4" onClick={() => choose('rejected')}>
+          <button type="button" className={button} onClick={() => choose('rejected')}>
             {t.rejectAll}
           </button>
-          <button type="button" className="btn btn-secondary px-2 text-sm sm:px-4" onClick={() => choose('necessary')}>
+          <button type="button" className={button} onClick={() => choose('necessary')}>
             {t.necessaryOnly}
           </button>
-          <button type="button" className="btn btn-secondary px-2 text-sm sm:px-4" onClick={() => choose('all')}>
+          <button type="button" className={button} onClick={() => choose('all')}>
             {t.acceptAll}
           </button>
         </div>

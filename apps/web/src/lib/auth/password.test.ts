@@ -18,6 +18,11 @@ describe('validateNewPassword', () => {
   it('enforces the minimum length', () => {
     expect(validateNewPassword({ password: 'kisa', confirm: 'kisa' })).toEqual({ password: 'passwordTooShort' });
   });
+  it('enforces the lowercase / uppercase / digit policy', () => {
+    expect(validateNewPassword({ password: 'uzunsifre2026', confirm: 'uzunsifre2026' })).toEqual({
+      password: 'passwordWeak',
+    });
+  });
   it('requires an exact match', () => {
     expect(validateNewPassword({ password: 'Uzun-Sifre-2026', confirm: 'Uzun-Sifre-2025' })).toEqual({
       confirm: 'passwordMismatch',

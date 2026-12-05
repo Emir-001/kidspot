@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next';
 import { Inter } from 'next/font/google';
 import { AnalyticsProvider } from '@/components/analytics';
+import { BottomNav } from '@/components/bottom-nav';
 import { CookieBanner } from '@/components/cookie-banner';
 import { SiteFooter } from '@/components/site-footer';
 import { SiteHeader } from '@/components/site-header';
@@ -8,6 +9,7 @@ import { getDictionary, localeTags, ogLocales, type Locale } from '@/i18n';
 import { routes } from '@/i18n/routes';
 import { SITE_URL } from '@/lib/config';
 import { languageAlternates } from '@/lib/seo';
+import { manifestPath } from '@/lib/web-manifest';
 
 const inter = Inter({
   subsets: ['latin', 'latin-ext'],
@@ -38,12 +40,19 @@ export function rootMetadata(locale: Locale): Metadata {
     },
     twitter: { card: 'summary_large_image' },
     formatDetection: { telephone: false },
+    // Installable web app: per-locale manifest (start URL + language) and iOS home-screen meta.
+    manifest: manifestPath(locale),
+    appleWebApp: { capable: true, title: t.meta.siteName, statusBarStyle: 'default' },
+    // Next emits the standard `mobile-web-app-capable`; iOS before 16.4 only reads the Apple-prefixed tag.
+    other: { 'apple-mobile-web-app-capable': 'yes' },
   };
 }
 
 export const rootViewport: Viewport = {
   width: 'device-width',
   initialScale: 1,
+  // Edge-to-edge under the notch / home indicator; the header, bottom bar and sheets pad themselves with env(safe-area-inset-*).
+  viewportFit: 'cover',
   themeColor: [
     { media: '(prefers-color-scheme: light)', color: '#fbf8f3' },
     { media: '(prefers-color-scheme: dark)', color: '#121a1e' },
@@ -71,6 +80,7 @@ export function RootShell({ locale, children }: { locale: Locale; children: Reac
           {children}
         </main>
         <SiteFooter locale={locale} />
+        <BottomNav locale={locale} />
         <CookieBanner locale={locale} />
         <AnalyticsProvider />
       </body>

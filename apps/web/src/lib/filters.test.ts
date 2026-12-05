@@ -4,7 +4,9 @@ import {
   filtersToApiParams,
   filtersToQueryString,
   hasActiveFilters,
+  exploreViewHref,
   parseFilters,
+  parseView,
   type VenueFilters,
 } from './filters';
 
@@ -141,5 +143,20 @@ describe('hasActiveFilters', () => {
     expect(hasActiveFilters({ page: 4 })).toBe(false);
     expect(hasActiveFilters({ openNow: true })).toBe(true);
     expect(hasActiveFilters({ near: { lat: 41, lng: 29 } })).toBe(true);
+  });
+});
+
+describe('explore view in the URL', () => {
+  it('parses the map view and defaults to the list', () => {
+    expect(parseView(new URLSearchParams('gorunum=harita'))).toBe('map');
+    expect(parseView(new URLSearchParams('gorunum=liste'))).toBe('list');
+    expect(parseView({})).toBe('list');
+  });
+
+  it('adds the view to explore links without touching the filters', () => {
+    expect(exploreViewHref({}, 'tr', 'map')).toBe('/kesfet?gorunum=harita');
+    expect(exploreViewHref({ city: 'izmir' }, 'en', 'map')).toBe('/en/explore?sehir=izmir&gorunum=harita');
+    expect(exploreViewHref({ city: 'izmir' }, 'en', 'list')).toBe('/en/explore?sehir=izmir');
+    expect(parseFilters(new URLSearchParams('sehir=izmir&gorunum=harita'))).toEqual({ city: 'izmir' });
   });
 });

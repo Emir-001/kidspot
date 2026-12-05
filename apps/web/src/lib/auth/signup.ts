@@ -2,6 +2,7 @@
  * Sign-up / onboarding rules shared by the forms: email + password checks,
  * the 18+ age gate (birth year only) and the separate, unticked consents.
  */
+import { MIN_PASSWORD_LENGTH, passwordRuleError } from './password-rules';
 
 /** Accounts are for adults only. Under-18s are refused and nothing is stored. */
 export const MIN_ACCOUNT_AGE = 18;
@@ -9,7 +10,7 @@ export const MIN_ACCOUNT_AGE = 18;
 /** Version of the terms + privacy texts the user accepts (date of the last update). */
 export const POLICY_VERSION = '2026-11-17';
 
-export const MIN_PASSWORD_LENGTH = 8;
+export { MIN_PASSWORD_LENGTH };
 export const MAX_DISPLAY_NAME_LENGTH = 40;
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@.]+(\.[^\s@.]+)+$/;
@@ -37,9 +38,9 @@ export function birthYearOptions(currentYear: number = new Date().getUTCFullYear
 
 export type PasswordStrength = 'weak' | 'medium' | 'strong';
 
-/** A hint, not a rule: length plus character variety. */
+/** A hint on top of the rules: a password the server would refuse is always "weak". */
 export function passwordStrength(password: string): PasswordStrength {
-  if (password.length < MIN_PASSWORD_LENGTH) return 'weak';
+  if (passwordRuleError(password)) return 'weak';
   const variety = [/[a-zçğıöşü]/, /[A-ZÇĞİÖŞÜ]/, /\d/, /[^\p{L}\d]/u].filter((re) => re.test(password)).length;
   if (password.length >= 12 && variety >= 3) return 'strong';
   if (variety >= 2) return 'medium';
@@ -54,6 +55,7 @@ export type SignUpError =
   | 'emailInvalid'
   | 'passwordRequired'
   | 'passwordTooShort'
+  | 'passwordWeak'
   | 'displayNameTooLong'
   | 'birthYearRequired'
   | 'termsRequired'
@@ -91,7 +93,10 @@ export function validateSignUp(values: SignUpValues): SignUpErrors {
   if (email === '') errors.email = 'emailRequired';
   else if (email.length > 254 || !EMAIL_PATTERN.test(email)) errors.email = 'emailInvalid';
   if (values.password === '') errors.password = 'passwordRequired';
-  else if (values.password.length < MIN_PASSWORD_LENGTH) errors.password = 'passwordTooShort';
+  else {
+    const passwordError = passwordRuleError(values.password);
+    if (passwordError) errors.password = passwordError;
+  }
   return { ...errors, ...validateConsents(values) };
 }
 

@@ -84,10 +84,12 @@ describe('passwordStrength', () => {
   it('rates short or single-class passwords as weak', () => {
     expect(passwordStrength('abc')).toBe('weak');
     expect(passwordStrength('aaaaaaaaaa')).toBe('weak');
+    // Mixed but missing what the server requires (uppercase, digit): still weak.
+    expect(passwordStrength('abcdefg!x')).toBe('weak');
   });
 
   it('rates mixed passwords higher', () => {
-    expect(passwordStrength('abcdefg1')).toBe('medium');
+    expect(passwordStrength('Abcdefg1')).toBe('medium');
     expect(passwordStrength('Uzun-Sifre-2026')).toBe('strong');
   });
 });

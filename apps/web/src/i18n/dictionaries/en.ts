@@ -28,6 +28,13 @@ export const en: Dictionary = {
     switchLanguage: 'Türkçe',
     switchLanguageLabel: 'Türkçe sayfaya geç',
     switchLanguageLang: 'tr',
+    bottom: {
+      label: 'Quick navigation',
+      home: 'Home',
+      explore: 'Explore',
+      map: 'Map',
+      account: 'Account',
+    },
   },
   home: {
     badge: 'A venue guide for parents',
@@ -160,6 +167,9 @@ export const en: Dictionary = {
     apply: 'Apply',
     clear: 'Clear filters',
     updating: 'Updating results…',
+    activeCount: (n: number) => `(${n} active)`,
+    close: 'Close filters',
+    showResults: (n: number) => (n === 0 ? 'No results' : `Show ${n} ${n === 1 ? 'place' : 'places'}`),
   },
   explore: {
     title: 'Explore kid-friendly places',
@@ -332,6 +342,15 @@ export const en: Dictionary = {
     haveAccount: 'Already have an account?',
     signInLink: 'Sign in',
     passwordHint: 'At least 8 characters. Mixing letters, numbers and symbols makes it stronger.',
+    passwordRules: {
+      title: 'Your password needs',
+      length: 'At least 8 characters',
+      lower: 'A lowercase letter (a–z)',
+      upper: 'An uppercase letter (A–Z)',
+      digit: 'A number (0–9)',
+      met: 'done',
+      unmet: 'missing',
+    },
     strengthLabel: 'Password strength',
     strength: { weak: 'Weak', medium: 'Fair', strong: 'Strong' },
     displayNameLabel: 'Display name (optional)',
@@ -412,7 +431,9 @@ export const en: Dictionary = {
       privacyRequired: 'Confirm you have read the Privacy Policy to continue.',
       invalidCredentials: 'Wrong email address or password.',
       emailNotConfirmed: 'Your email address is not confirmed yet. Open the link in your inbox or request a new one.',
-      weakPassword: 'This password was not accepted. Choose a longer, harder-to-guess password.',
+      passwordWeak: 'Your password must include a lowercase letter (a–z), an uppercase letter (A–Z) and a number (0–9).',
+      weakPassword:
+        'This password was not accepted. It must be at least 8 characters long and include a lowercase letter (a–z), an uppercase letter (A–Z) and a number (0–9).',
       rateLimited: 'Too many attempts. Please try again in a few minutes.',
       network: 'Could not reach the server. Check your connection and try again.',
       server: 'We could not complete this right now. Please try again in a few minutes.',
@@ -641,6 +662,8 @@ export const en: Dictionary = {
   cookies: {
     title: 'Your cookie preferences',
     body: 'We use strictly necessary cookies to run the site. If you choose “Accept all”, we also collect anonymous usage statistics with PostHog (EU region) to improve it; if you decline, nothing is measured. Cookieless error tracking without personal data runs either way. You can change your choice at any time via “Cookie preferences” at the bottom of the page.',
+    bodyShort:
+      'We use strictly necessary cookies. If you accept, we also collect anonymous usage statistics; if you decline, nothing is measured.',
     policyLink: 'About cookies',
     rejectAll: 'Reject all',
     necessaryOnly: 'Necessary only',

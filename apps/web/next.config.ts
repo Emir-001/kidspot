@@ -50,6 +50,8 @@ function contentSecurityPolicy(): string {
     // blob: = review photo previews; Supabase = uploaded photos; map host = tile/sprite images.
     'img-src': ["'self'", 'data:', 'blob:', supabase, MAP_HOST],
     'font-src': ["'self'", 'data:'],
+    // Web app manifest (/site.webmanifest, /en/site.webmanifest); its icons are same-origin PNGs (img-src 'self').
+    'manifest-src': ["'self'"],
     // API + Supabase (auth, storage upload PUT) + map style/tile/glyph requests + opt-in PostHog / Sentry ingest.
     'connect-src': ["'self'", api, supabase, MAP_HOST, posthogOrigin, sentryOrigin, !isProd && 'ws:', !isProd && 'wss:'],
     // MapLibre runs its tile workers from a blob: URL.

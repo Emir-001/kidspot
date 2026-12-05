@@ -6,6 +6,7 @@ import { getDictionary, type Locale } from '@/i18n';
 import type { NewPasswordErrors, NewPasswordValues } from '@/lib/auth/password';
 import { passwordStrength } from '@/lib/auth/signup';
 import { describedBy, FieldError } from '../form-bits';
+import { PasswordRulesHint } from './password-rules-hint';
 import { PasswordStrengthMeter } from './password-strength';
 
 /** New password + confirmation with show/hide and the strength hint (reset and account change). */
@@ -58,9 +59,7 @@ export function NewPasswordFields({
             {show ? <EyeOff className="h-5 w-5" aria-hidden="true" /> : <Eye className="h-5 w-5" aria-hidden="true" />}
           </button>
         </div>
-        <p id={f('new-hint')} className="mt-1.5 text-sm text-ink-muted">
-          {t.passwordHint}
-        </p>
+        <PasswordRulesHint id={f('new-hint')} locale={locale} password={values.password} />
         {strength && <PasswordStrengthMeter id={f('strength')} locale={locale} strength={strength} />}
         {errors.password && <FieldError id={f('new-error')}>{t.errors[errors.password]}</FieldError>}
       </div>

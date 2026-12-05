@@ -25,6 +25,7 @@ import { describedBy, FieldError, focusFirstInvalid, Notice } from '../form-bits
 import { CheckEmail, UnderageNotice } from './auth-states';
 import { ConsentFields } from './consent-fields';
 import { OAuthButtons } from './oauth-buttons';
+import { PasswordRulesHint } from './password-rules-hint';
 import { PasswordStrengthMeter } from './password-strength';
 
 const EMPTY: SignUpValues = {
@@ -212,9 +213,7 @@ export function SignUpForm({ locale, next }: { locale: Locale; next: string }) {
             {showPassword ? <EyeOff className="h-5 w-5" aria-hidden="true" /> : <Eye className="h-5 w-5" aria-hidden="true" />}
           </button>
         </div>
-        <p id={f('password-hint')} className="mt-1.5 text-sm text-ink-muted">
-          {t.passwordHint}
-        </p>
+        <PasswordRulesHint id={f('password-hint')} locale={locale} password={values.password} />
         {strength && <PasswordStrengthMeter id={f('strength')} locale={locale} strength={strength} />}
         {errors.password && <FieldError id={f('password-error')}>{t.errors[errors.password]}</FieldError>}
       </div>

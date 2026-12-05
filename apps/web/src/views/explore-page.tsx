@@ -46,22 +46,25 @@ export async function ExplorePage({ locale, searchParams }: { locale: Locale; se
   ]);
 
   return (
-    <div className="container-page py-8 sm:py-10">
-      <Breadcrumbs
-        locale={locale}
-        items={[
-          { name: t.common.home, path: r.home },
-          { name: t.nav.explore, path: r.explore },
-        ]}
-      />
-      <header className="mt-4 max-w-3xl">
-        <h1 className="text-3xl font-bold sm:text-4xl">{exploreTitle(locale, filters, cities)}</h1>
-        <p className="mt-3 text-ink-muted">{t.explore.description}</p>
+    <div className="container-page py-4 sm:py-10">
+      {/* Phones: results first. The bottom tab bar replaces the breadcrumb trail; JSON-LD is still rendered. */}
+      <div className="max-md:hidden">
+        <Breadcrumbs
+          locale={locale}
+          items={[
+            { name: t.common.home, path: r.home },
+            { name: t.nav.explore, path: r.explore },
+          ]}
+        />
+      </div>
+      <header className="max-w-3xl md:mt-4">
+        <h1 className="text-2xl font-bold sm:text-4xl">{exploreTitle(locale, filters, cities)}</h1>
+        <p className="mt-3 text-ink-muted max-md:sr-only">{t.explore.description}</p>
       </header>
-      <div className="mt-5 empty:hidden">
+      <div className="mt-3 empty:hidden md:mt-5">
         <SampleDataNotice source={source} locale={locale} />
       </div>
-      <div className="mt-6">
+      <div className="mt-3 md:mt-6">
         <ExploreView
           locale={locale}
           filters={filters}

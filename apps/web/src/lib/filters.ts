@@ -177,3 +177,23 @@ export function hasActiveFilters(filters: VenueFilters): boolean {
       filters.near,
   );
 }
+
+/**
+ * Explore list/map view. Not a filter (it does not change the results), so it
+ * is kept out of `VenueFilters` and of the API query, but it lives in the URL
+ * so the mobile bottom bar can deep-link to the map: `/kesfet?gorunum=harita`.
+ */
+export type ExploreView = 'list' | 'map';
+export const VIEW_URL_KEY = 'gorunum';
+const MAP_VIEW_VALUE = 'harita';
+
+export function parseView(params: RawParams): ExploreView {
+  return read(params, VIEW_URL_KEY) === MAP_VIEW_VALUE ? 'map' : 'list';
+}
+
+/** `exploreHref` plus the view (list is the default and is omitted). */
+export function exploreViewHref(filters: VenueFilters, locale: Locale = defaultLocale, view: ExploreView = 'list'): string {
+  const href = exploreHref(filters, locale);
+  if (view !== 'map') return href;
+  return `${href}${href.includes('?') ? '&' : '?'}${VIEW_URL_KEY}=${MAP_VIEW_VALUE}`;
+}
