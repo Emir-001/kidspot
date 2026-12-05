@@ -26,6 +26,7 @@ export function parseGrantArgs(argv: string[]): { email: string | null } {
 }
 
 export async function grantAdmin(db: Queryable, email: string): Promise<GrantResult> {
+  // Raw SQL (allowed): grant-admin CLI (bootstrap script, plain pg client, not part of the API).
   const found = await db.query<{ id: string; email: string; role: string; age_verified: boolean }>(
     'SELECT id, email, role, age_verified FROM users WHERE email = $1 AND deleted_at IS NULL',
     [email],
@@ -35,7 +36,9 @@ export async function grantAdmin(db: Queryable, email: string): Promise<GrantRes
   if (!user.age_verified) return { status: 'not_onboarded', userId: user.id };
   if (user.role === 'admin') return { status: 'already_admin', userId: user.id, email: user.email };
 
+  // Raw SQL (allowed): grant-admin CLI.
   await db.query('UPDATE users SET role = $2 WHERE id = $1', [user.id, 'admin']);
+  // Raw SQL (allowed): grant-admin CLI (audit row for the bootstrap grant).
   await db.query(
     `INSERT INTO moderation_actions (admin_id, target_type, target_id, action, note)
      VALUES (NULL, 'user', $1, 'set_role:admin', 'admin:grant CLI')`,

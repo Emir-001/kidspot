@@ -1,5 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
+import { InjectDataSource } from '@nestjs/typeorm';
+import { DataSource, IsNull, Not } from 'typeorm';
 import { DatabaseService } from '../../database/database.service';
+import { DeletionRequest, User } from '../../database/entities';
 import { SupabaseAdminService } from '../auth/supabase-admin.service';
 import { REVIEW_PHOTO_BUCKET } from '../uploads/review-photo-url';
 
@@ -46,6 +49,7 @@ export class PurgeService {
 
   constructor(
     private readonly db: DatabaseService,
+    @InjectDataSource() private readonly dataSource: DataSource,
     private readonly supabaseAdmin: SupabaseAdminService,
   ) {}
 
@@ -59,18 +63,20 @@ export class PurgeService {
   }
 
   private async runLocked(): Promise<PurgeSummary> {
-    const { rows } = await this.db.query<{ id: string; user_id: string }>(
-      `SELECT id, user_id FROM deletion_requests
-       WHERE processed_at IS NULL AND scheduled_for <= now()
-       ORDER BY scheduled_for
-       LIMIT $1`,
-      [BATCH_SIZE],
-    );
+    const rows = await this.dataSource
+      .getRepository(DeletionRequest)
+      .createQueryBuilder('d')
+      .select(['d.id', 'd.userId'])
+      .where('d.processedAt IS NULL')
+      .andWhere('d.scheduledFor <= now()')
+      .orderBy('d.scheduledFor', 'ASC')
+      .limit(BATCH_SIZE)
+      .getMany();
 
     let purged = 0;
     let failed = 0;
     for (const request of rows) {
-      if (await this.purgeOne(request.id, request.user_id)) purged += 1;
+      if (await this.purgeOne(request.id, request.userId)) purged += 1;
       else failed += 1;
     }
     this.logger.log(`Purge finished: due=${rows.length} purged=${purged} failed=${failed}`);
@@ -79,12 +85,11 @@ export class PurgeService {
 
   private async purgeOne(requestId: string, userId: string): Promise<boolean> {
     try {
-      const profile = await this.db.query<{ deleted_at: Date | null }>(
-        'SELECT deleted_at FROM users WHERE id = $1',
-        [userId],
-      );
+      const profile = await this.dataSource
+        .getRepository(User)
+        .findOne({ select: { id: true, deletedAt: true }, where: { id: userId } });
       // Safety net: only accounts the user actually asked to delete (soft-deleted) are purged.
-      if (profile.rows[0] && profile.rows[0].deleted_at === null) {
+      if (profile && profile.deletedAt === null) {
         return await this.recordFailure(requestId, userId, 'user is not soft-deleted; skipped');
       }
 
@@ -97,13 +102,18 @@ export class PurgeService {
         return await this.recordFailure(requestId, userId, `${failedSteps} deletion failed`);
       }
 
-      await this.db.transaction(async (client) => {
-        await client.query('DELETE FROM users WHERE id = $1 AND deleted_at IS NOT NULL', [userId]);
-        await client.query(
-          `UPDATE deletion_requests
-           SET processed_at = now(), attempts = attempts + 1, last_attempt_at = now(), last_error = NULL
-           WHERE id = $1`,
-          [requestId],
+      await this.dataSource.transaction(async (manager) => {
+        await manager.delete(User, { id: userId, deletedAt: Not(IsNull()) });
+        // attempts = attempts + 1 is computed by the database (atomic, no read-modify-write).
+        await manager.update(
+          DeletionRequest,
+          { id: requestId },
+          {
+            processedAt: () => 'now()',
+            attempts: () => 'attempts + 1',
+            lastAttemptAt: () => 'now()',
+            lastError: null,
+          },
         );
       });
       this.logger.log(`Purged user ${userId} (request ${requestId}).`);
@@ -121,11 +131,9 @@ export class PurgeService {
   private async recordFailure(requestId: string, userId: string, message: string): Promise<false> {
     this.logger.warn(`Purge of user ${userId} (request ${requestId}) incomplete: ${message}`);
     try {
-      await this.db.query(
-        `UPDATE deletion_requests
-         SET attempts = attempts + 1, last_attempt_at = now(), last_error = $2
-         WHERE id = $1`,
-        [requestId, message.slice(0, 500)],
+      await this.dataSource.getRepository(DeletionRequest).update(
+        { id: requestId },
+        { attempts: () => 'attempts + 1', lastAttemptAt: () => 'now()', lastError: message.slice(0, 500) },
       );
     } catch (error) {
       this.logger.error(

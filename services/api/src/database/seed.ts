@@ -9,6 +9,9 @@
  * a city spelt differently but with the same slug (e.g. 'Istanbul' ->
  * 'İstanbul') is corrected. City slugs and venue slugs do not change.
  * Venue/business names are invented; coordinates are real neighbourhoods.
+ *
+ * Raw SQL (allowed): seed script (fixed-id INSERT ... ON CONFLICT and PostGIS
+ * points); it uses a plain `pg` client and is not part of the running API.
  */
 import { config as loadEnv } from 'dotenv';
 import { Client } from 'pg';

@@ -178,7 +178,8 @@ export class VenuesService {
       qb.andWhere('v.venueType = :venueType', { venueType: dto.venueType });
     }
     if (dto.city) {
-      // Slugifying both sides (DB function from migration 005) accepts "istanbul", "Istanbul", "İstanbul".
+      // Raw SQL (allowed): search expression. Slugifying both sides (DB function from migration 005,
+      // backs the venues_city_slug_idx expression index) accepts "istanbul", "Istanbul", "İstanbul".
       qb.andWhere('kidspot_slugify(v.city) = kidspot_slugify(:city)', { city: dto.city });
     }
     if (dto.priceRange) {
@@ -238,6 +239,7 @@ export class VenuesService {
       .createQueryBuilder('v')
       .select('v.city', 'city')
       .addSelect('v.country', 'country')
+      // Raw SQL (allowed): DB slug function (migration 005), the same key the city filter searches on.
       .addSelect('kidspot_slugify(v.city)', 'slug')
       .addSelect('COUNT(*)::int', 'venue_count')
       .where('v.status = :status', { status: 'published' })

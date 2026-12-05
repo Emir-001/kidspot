@@ -6,6 +6,10 @@
  *
  * Files are applied in lexical order inside a transaction and recorded in
  * `schema_migrations`, so re-running is safe.
+ *
+ * Raw SQL (allowed): migration runner. The SQL migration files are the source of
+ * truth for the schema (TypeORM `synchronize`/migrations are off), so this script
+ * talks to PostgreSQL with a plain `pg` client; it is not part of the running API.
  */
 import { config as loadEnv } from 'dotenv';
 import { readdirSync, readFileSync } from 'node:fs';

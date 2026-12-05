@@ -4,13 +4,21 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import type { PoolClient } from 'pg';
+import { InjectDataSource } from '@nestjs/typeorm';
+import { DataSource, EntityManager, In, Not, type SelectQueryBuilder } from 'typeorm';
 import type { AuthenticatedUser } from '../../common/types/authenticated-user';
-import { DatabaseService } from '../../database/database.service';
+import {
+  ModerationAction,
+  Report,
+  Review,
+  ReviewPhoto,
+  User,
+  Venue,
+} from '../../database/entities';
+import { selectAs } from '../../database/select-as';
 import { SupabaseAdminService } from '../auth/supabase-admin.service';
 import { REVIEW_PHOTO_BUCKET } from '../uploads/review-photo-url';
 
-type Queryable = Pick<PoolClient, 'query'>;
 type TargetType = 'review' | 'photo' | 'venue';
 
 interface PhotoJson {
@@ -82,55 +90,8 @@ interface AdminReportRow {
   venue_status: string | null;
 }
 
-const REVIEW_SELECT = `
-  SELECT r.id, r.venue_id, v.name AS venue_name, v.slug AS venue_slug, r.user_id,
-         coalesce(nullif(u.display_name, ''), 'Parent') AS author_name,
-         r.overall_rating, r.comment, r.status, r.moderation_reason, r.created_at,
-         (SELECT count(*)::int FROM reports rp
-           WHERE rp.target_type = 'review' AND rp.target_id = r.id) AS report_count,
-         coalesce((
-           SELECT json_agg(json_build_object('id', p.id, 'url', p.url, 'status', p.status,
-                                             'createdAt', p.created_at)
-                           ORDER BY p.position, p.created_at)
-           FROM review_photos p WHERE p.review_id = r.id
-         ), '[]'::json) AS photos
-  FROM reviews r
-  JOIN venues v ON v.id = r.venue_id
-  JOIN users u ON u.id = r.user_id
-`;
-
-const PHOTO_SELECT = `
-  SELECT p.id, p.review_id, v.name AS venue_name, v.slug AS venue_slug, p.url, p.status, p.created_at
-  FROM review_photos p
-  JOIN reviews r ON r.id = p.review_id AND r.status <> 'removed'
-  JOIN venues v ON v.id = r.venue_id
-`;
-
-const VENUE_SELECT = `
-  SELECT v.id, v.slug, v.name, v.city, v.district, v.venue_type, v.status, v.owner_user_id,
-         u.display_name AS owner_display_name, v.created_at, v.updated_at
-  FROM venues v
-  LEFT JOIN users u ON u.id = v.owner_user_id
-`;
-
-const REPORT_SELECT = `
-  SELECT rp.id, rp.target_type, rp.target_id, rp.reason, rp.details, rp.status, rp.reporter_id,
-         rp.created_at,
-         rr.comment AS review_comment, rr.status AS review_status,
-         rv.name AS review_venue_name, rv.slug AS review_venue_slug,
-         pp.url AS photo_url, pp.status AS photo_status,
-         pv.name AS photo_venue_name, pv.slug AS photo_venue_slug,
-         vv.name AS venue_name, vv.slug AS venue_slug, vv.status AS venue_status
-  FROM reports rp
-  LEFT JOIN reviews rr ON rp.target_type = 'review' AND rr.id = rp.target_id
-  LEFT JOIN venues rv ON rv.id = rr.venue_id
-  LEFT JOIN review_photos pp ON rp.target_type = 'photo' AND pp.id = rp.target_id
-  LEFT JOIN reviews pr ON pr.id = pp.review_id
-  LEFT JOIN venues pv ON pv.id = pr.venue_id
-  LEFT JOIN venues vv ON rp.target_type = 'venue' AND vv.id = rp.target_id
-`;
-
-const REPORT_TARGETS = "rp.target_type IN ('review', 'photo', 'venue')";
+/** Report targets the admin UI handles ('user' reports are not part of it yet). */
+const REPORT_TARGETS: TargetType[] = ['review', 'photo', 'venue'];
 
 const VENUE_DECISION_STATUS = {
   publish: 'published',
@@ -236,12 +197,12 @@ function toAdminReport(row: AdminReportRow) {
 }
 
 /** Moderation queues are worked oldest-first; history lists show the newest first. */
-const order = (column: string, queue: boolean) => `${column} ${queue ? 'ASC' : 'DESC'}`;
+const order = (queue: boolean): 'ASC' | 'DESC' => (queue ? 'ASC' : 'DESC');
 
 @Injectable()
 export class AdminService {
   constructor(
-    private readonly db: DatabaseService,
+    @InjectDataSource() private readonly dataSource: DataSource,
     private readonly supabaseAdmin: SupabaseAdminService,
   ) {}
 
@@ -249,19 +210,16 @@ export class AdminService {
     return { items, page, limit, total, hasMore: (page - 1) * limit + items.length < total };
   }
 
+  /** Audit row, written in the same transaction as the decision it records. */
   private async audit(
-    client: Queryable,
+    manager: EntityManager,
     adminId: string,
     targetType: 'review' | 'photo' | 'venue' | 'report' | 'user',
     targetId: string,
     action: string,
     note?: string | null,
   ): Promise<void> {
-    await client.query(
-      `INSERT INTO moderation_actions (admin_id, target_type, target_id, action, note)
-       VALUES ($1, $2, $3, $4, $5)`,
-      [adminId, targetType, targetId, action, note ?? null],
-    );
+    await manager.insert(ModerationAction, { adminId, targetType, targetId, action, note: note ?? null });
   }
 
   /** Best-effort: a failed storage delete is logged by SupabaseAdminService; the DB state is authoritative. */
@@ -271,51 +229,106 @@ export class AdminService {
     }
   }
 
+  /** Photos of reviews that are not `removed` (their author deleted the account). */
+  private photoQuery(): SelectQueryBuilder<ReviewPhoto> {
+    return this.dataSource
+      .getRepository(ReviewPhoto)
+      .createQueryBuilder('p')
+      .innerJoin('p.review', 'r', 'r.status <> :removed', { removed: 'removed' });
+  }
+
   async summary() {
-    const { rows } = await this.db.query<{
-      pending_reviews: number;
-      pending_photos: number;
-      pending_venues: number;
-      open_reports: number;
-    }>(
-      `SELECT
-         (SELECT count(*)::int FROM reviews WHERE status = 'pending') AS pending_reviews,
-         (SELECT count(*)::int FROM review_photos p
-            JOIN reviews r ON r.id = p.review_id AND r.status <> 'removed'
-           WHERE p.status = 'pending') AS pending_photos,
-         (SELECT count(*)::int FROM venues WHERE status = 'pending') AS pending_venues,
-         (SELECT count(*)::int FROM reports rp
-           WHERE ${REPORT_TARGETS} AND rp.status IN ('open', 'reviewing')) AS open_reports`,
-    );
-    return {
-      pendingReviews: rows[0].pending_reviews,
-      pendingPhotos: rows[0].pending_photos,
-      pendingVenues: rows[0].pending_venues,
-      openReports: rows[0].open_reports,
-    };
+    const [pendingReviews, pendingPhotos, pendingVenues, openReports] = await Promise.all([
+      this.dataSource.getRepository(Review).countBy({ status: 'pending' }),
+      this.photoQuery().where('p.status = :status', { status: 'pending' }).getCount(),
+      this.dataSource.getRepository(Venue).countBy({ status: 'pending' }),
+      this.dataSource.getRepository(Report).countBy({
+        targetType: In(REPORT_TARGETS),
+        status: In(['open', 'reviewing']),
+      }),
+    ]);
+    return { pendingReviews, pendingPhotos, pendingVenues, openReports };
   }
 
   // ── Reviews ────────────────────────────────────────────────────────
 
+  /** Reviews with venue, author, report count and every photo (any status). */
+  private async loadReviews(
+    configure: (qb: SelectQueryBuilder<Review>) => SelectQueryBuilder<Review>,
+  ): Promise<AdminReviewRow[]> {
+    const qb = this.dataSource
+      .getRepository(Review)
+      .createQueryBuilder('r')
+      .innerJoin('r.venue', 'v')
+      .innerJoin('r.user', 'u');
+    const reportCount = qb
+      .subQuery()
+      .select('COUNT(*)::int')
+      .from(Report, 'rp')
+      .where('rp.target_type = :reviewTarget')
+      .andWhere('rp.target_id = r.id')
+      .getQuery();
+    selectAs(qb, {
+      id: 'r.id',
+      venue_id: 'r.venueId',
+      venue_name: 'v.name',
+      venue_slug: 'v.slug',
+      user_id: 'r.userId',
+      display_name: 'u.displayName',
+      overall_rating: 'r.overallRating',
+      comment: 'r.comment',
+      status: 'r.status',
+      moderation_reason: 'r.moderationReason',
+      created_at: 'r.createdAt',
+      report_count: reportCount,
+    }).setParameter('reviewTarget', 'review');
+
+    const rows = await configure(qb).getRawMany<Omit<AdminReviewRow, 'photos' | 'author_name'> & {
+      display_name: string | null;
+    }>();
+    if (rows.length === 0) return [];
+
+    const photos = await this.dataSource
+      .getRepository(ReviewPhoto)
+      .createQueryBuilder('p')
+      .select('p.id', 'id')
+      .addSelect('p.reviewId', 'review_id')
+      .addSelect('p.url', 'url')
+      .addSelect('p.status', 'status')
+      // JSON text of the timestamp (as the API has always returned it, incl. microseconds).
+      .addSelect('to_json(p.createdAt)', 'created_at')
+      .where('p.reviewId IN (:...reviewIds)', { reviewIds: rows.map((row) => row.id) })
+      .orderBy('p.position', 'ASC')
+      .addOrderBy('p.createdAt', 'ASC')
+      .getRawMany<{ id: string; review_id: string; url: string; status: string; created_at: string }>();
+
+    return rows.map(({ display_name, ...row }) => ({
+      ...row,
+      author_name: display_name || 'Parent',
+      photos: photos
+        .filter((photo) => photo.review_id === row.id)
+        .map((photo) => ({ id: photo.id, url: photo.url, status: photo.status, createdAt: photo.created_at })),
+    }));
+  }
+
   async listReviews(status: string, page: number, limit: number) {
-    const [items, count] = await Promise.all([
-      this.db.query<AdminReviewRow>(
-        `${REVIEW_SELECT} WHERE r.status = $1
-         ORDER BY ${order('r.created_at', status === 'pending')} LIMIT $2 OFFSET $3`,
-        [status, limit, (page - 1) * limit],
+    const [rows, total] = await Promise.all([
+      this.loadReviews((qb) =>
+        qb
+          .where('r.status = :status', { status })
+          .orderBy('r.createdAt', order(status === 'pending'))
+          .limit(limit)
+          .offset((page - 1) * limit),
       ),
-      this.db.query<{ total: number }>(
-        'SELECT count(*)::int AS total FROM reviews WHERE status = $1',
-        [status],
-      ),
+      this.dataSource.getRepository(Review).countBy({ status }),
     ]);
-    return this.paginated(items.rows.map(toAdminReview), count.rows[0]?.total ?? 0, page, limit);
+    return this.paginated(rows.map(toAdminReview), total, page, limit);
   }
 
   private async getReview(id: string) {
-    const { rows } = await this.db.query<AdminReviewRow>(`${REVIEW_SELECT} WHERE r.id = $1`, [id]);
-    if (!rows[0]) throw new NotFoundException('Review not found.');
-    return toAdminReview(rows[0]);
+    const [row] = await this.loadReviews((qb) => qb.where('r.id = :id', { id }));
+    if (!row) throw new NotFoundException('Review not found.');
+    return toAdminReview(row);
   }
 
   /** approve → published, reject → rejected. Venue rating aggregates follow via reviews_rating_trigger. */
@@ -325,40 +338,49 @@ export class AdminService {
     decision: 'approve' | 'reject',
     note?: string,
   ) {
-    await this.db.transaction(async (client) => {
-      const updated = await client.query(
-        "UPDATE reviews SET status = $2 WHERE id = $1 AND status <> 'removed' RETURNING id",
-        [id, decision === 'approve' ? 'published' : 'rejected'],
+    await this.dataSource.transaction(async (manager) => {
+      const updated = await manager.update(
+        Review,
+        { id, status: Not('removed') },
+        { status: decision === 'approve' ? 'published' : 'rejected' },
       );
-      if (!updated.rowCount) throw new NotFoundException('Review not found.');
-      await this.audit(client, admin.id, 'review', id, decision, note);
+      if (!updated.affected) throw new NotFoundException('Review not found.');
+      await this.audit(manager, admin.id, 'review', id, decision, note);
     });
     return this.getReview(id);
   }
 
   // ── Photos ─────────────────────────────────────────────────────────
 
+  private photoRows(): SelectQueryBuilder<ReviewPhoto> {
+    return selectAs(this.photoQuery().innerJoin('r.venue', 'v'), {
+      id: 'p.id',
+      review_id: 'p.reviewId',
+      venue_name: 'v.name',
+      venue_slug: 'v.slug',
+      url: 'p.url',
+      status: 'p.status',
+      created_at: 'p.createdAt',
+    });
+  }
+
   async listPhotos(status: string, page: number, limit: number) {
-    const [items, count] = await Promise.all([
-      this.db.query<AdminPhotoRow>(
-        `${PHOTO_SELECT} WHERE p.status = $1
-         ORDER BY ${order('p.created_at', status === 'pending')} LIMIT $2 OFFSET $3`,
-        [status, limit, (page - 1) * limit],
-      ),
-      this.db.query<{ total: number }>(
-        `SELECT count(*)::int AS total FROM review_photos p
-         JOIN reviews r ON r.id = p.review_id AND r.status <> 'removed'
-         WHERE p.status = $1`,
-        [status],
-      ),
+    const [rows, total] = await Promise.all([
+      this.photoRows()
+        .where('p.status = :status', { status })
+        .orderBy('p.createdAt', order(status === 'pending'))
+        .limit(limit)
+        .offset((page - 1) * limit)
+        .getRawMany<AdminPhotoRow>(),
+      this.photoQuery().where('p.status = :status', { status }).getCount(),
     ]);
-    return this.paginated(items.rows.map(toAdminPhoto), count.rows[0]?.total ?? 0, page, limit);
+    return this.paginated(rows.map(toAdminPhoto), total, page, limit);
   }
 
   private async getPhoto(id: string) {
-    const { rows } = await this.db.query<AdminPhotoRow>(`${PHOTO_SELECT} WHERE p.id = $1`, [id]);
-    if (!rows[0]) throw new NotFoundException('Photo not found.');
-    return toAdminPhoto(rows[0]);
+    const row = await this.photoRows().where('p.id = :id', { id }).getRawOne<AdminPhotoRow>();
+    if (!row) throw new NotFoundException('Photo not found.');
+    return toAdminPhoto(row);
   }
 
   /**
@@ -372,14 +394,16 @@ export class AdminService {
     decision: 'approve' | 'reject',
     note?: string,
   ) {
-    const storagePath = await this.db.transaction(async (client) => {
-      const current = await client.query<{ status: string; storage_path: string }>(
-        `SELECT p.status, p.storage_path FROM review_photos p
-         JOIN reviews r ON r.id = p.review_id AND r.status <> 'removed'
-         WHERE p.id = $1 FOR UPDATE OF p`,
-        [id],
-      );
-      const photo = current.rows[0];
+    const storagePath = await this.dataSource.transaction(async (manager) => {
+      // SELECT ... FOR UPDATE OF p: two admins deciding the same photo are serialised;
+      // the second one waits and then sees the first one's status (e.g. 409 photo_rejected).
+      const photo = await manager
+        .getRepository(ReviewPhoto)
+        .createQueryBuilder('p')
+        .innerJoin('p.review', 'r', 'r.status <> :removed', { removed: 'removed' })
+        .where('p.id = :id', { id })
+        .setLock('pessimistic_write', undefined, ['p'])
+        .getOne();
       if (!photo) throw new NotFoundException('Photo not found.');
       if (decision === 'approve' && photo.status === 'rejected') {
         throw new ConflictException({
@@ -388,12 +412,9 @@ export class AdminService {
           code: 'photo_rejected',
         });
       }
-      await client.query('UPDATE review_photos SET status = $2 WHERE id = $1', [
-        id,
-        decision === 'approve' ? 'approved' : 'rejected',
-      ]);
-      await this.audit(client, admin.id, 'photo', id, decision, note);
-      return decision === 'reject' ? photo.storage_path : null;
+      await manager.update(ReviewPhoto, { id }, { status: decision === 'approve' ? 'approved' : 'rejected' });
+      await this.audit(manager, admin.id, 'photo', id, decision, note);
+      return decision === 'reject' ? photo.storagePath : null;
     });
     if (storagePath) await this.removeStorageObjects([storagePath]);
     return this.getPhoto(id);
@@ -401,25 +422,39 @@ export class AdminService {
 
   // ── Venues ─────────────────────────────────────────────────────────
 
+  private venueRows(): SelectQueryBuilder<Venue> {
+    return selectAs(this.dataSource.getRepository(Venue).createQueryBuilder('v').leftJoin('v.owner', 'u'), {
+      id: 'v.id',
+      slug: 'v.slug',
+      name: 'v.name',
+      city: 'v.city',
+      district: 'v.district',
+      venue_type: 'v.venueType',
+      status: 'v.status',
+      owner_user_id: 'v.ownerUserId',
+      owner_display_name: 'u.displayName',
+      created_at: 'v.createdAt',
+      updated_at: 'v.updatedAt',
+    });
+  }
+
   async listVenues(status: string, page: number, limit: number) {
-    const [items, count] = await Promise.all([
-      this.db.query<AdminVenueRow>(
-        `${VENUE_SELECT} WHERE v.status = $1
-         ORDER BY ${order('v.created_at', status === 'pending')} LIMIT $2 OFFSET $3`,
-        [status, limit, (page - 1) * limit],
-      ),
-      this.db.query<{ total: number }>(
-        'SELECT count(*)::int AS total FROM venues WHERE status = $1',
-        [status],
-      ),
+    const [rows, total] = await Promise.all([
+      this.venueRows()
+        .where('v.status = :status', { status })
+        .orderBy('v.createdAt', order(status === 'pending'))
+        .limit(limit)
+        .offset((page - 1) * limit)
+        .getRawMany<AdminVenueRow>(),
+      this.dataSource.getRepository(Venue).countBy({ status }),
     ]);
-    return this.paginated(items.rows.map(toAdminVenue), count.rows[0]?.total ?? 0, page, limit);
+    return this.paginated(rows.map(toAdminVenue), total, page, limit);
   }
 
   private async getVenue(id: string) {
-    const { rows } = await this.db.query<AdminVenueRow>(`${VENUE_SELECT} WHERE v.id = $1`, [id]);
-    if (!rows[0]) throw new NotFoundException('Venue not found.');
-    return toAdminVenue(rows[0]);
+    const row = await this.venueRows().where('v.id = :id', { id }).getRawOne<AdminVenueRow>();
+    if (!row) throw new NotFoundException('Venue not found.');
+    return toAdminVenue(row);
   }
 
   /** publish → published, suspend → suspended, reject → draft (back to the owner). */
@@ -429,41 +464,71 @@ export class AdminService {
     decision: 'publish' | 'reject' | 'suspend',
     note?: string,
   ) {
-    await this.db.transaction(async (client) => {
-      const updated = await client.query('UPDATE venues SET status = $2 WHERE id = $1 RETURNING id', [
-        id,
-        VENUE_DECISION_STATUS[decision],
-      ]);
-      if (!updated.rowCount) throw new NotFoundException('Venue not found.');
-      await this.audit(client, admin.id, 'venue', id, decision, note);
+    await this.dataSource.transaction(async (manager) => {
+      const updated = await manager.update(Venue, { id }, { status: VENUE_DECISION_STATUS[decision] });
+      if (!updated.affected) throw new NotFoundException('Venue not found.');
+      await this.audit(manager, admin.id, 'venue', id, decision, note);
     });
     return this.getVenue(id);
   }
 
   // ── Reports ────────────────────────────────────────────────────────
 
+  /** Reports with a summary of their (polymorphic) target: review, photo or venue. */
+  private reportRows(): SelectQueryBuilder<Report> {
+    const qb = this.dataSource
+      .getRepository(Report)
+      .createQueryBuilder('rp')
+      .leftJoin(Review, 'rr', 'rp.targetType = :reviewTarget AND rr.id = rp.targetId')
+      .leftJoin(Venue, 'rv', 'rv.id = rr.venueId')
+      .leftJoin(ReviewPhoto, 'pp', 'rp.targetType = :photoTarget AND pp.id = rp.targetId')
+      .leftJoin(Review, 'pr', 'pr.id = pp.reviewId')
+      .leftJoin(Venue, 'pv', 'pv.id = pr.venueId')
+      .leftJoin(Venue, 'vv', 'rp.targetType = :venueTarget AND vv.id = rp.targetId')
+      .setParameters({ reviewTarget: 'review', photoTarget: 'photo', venueTarget: 'venue' });
+    return selectAs(qb, {
+      id: 'rp.id',
+      target_type: 'rp.targetType',
+      target_id: 'rp.targetId',
+      reason: 'rp.reason',
+      details: 'rp.details',
+      status: 'rp.status',
+      reporter_id: 'rp.reporterId',
+      created_at: 'rp.createdAt',
+      review_comment: 'rr.comment',
+      review_status: 'rr.status',
+      review_venue_name: 'rv.name',
+      review_venue_slug: 'rv.slug',
+      photo_url: 'pp.url',
+      photo_status: 'pp.status',
+      photo_venue_name: 'pv.name',
+      photo_venue_slug: 'pv.slug',
+      venue_name: 'vv.name',
+      venue_slug: 'vv.slug',
+      venue_status: 'vv.status',
+    });
+  }
+
   async listReports(status: string, page: number, limit: number) {
     // 'reviewing' is not part of the admin contract; it counts as open.
     const statuses = status === 'open' ? ['open', 'reviewing'] : [status];
-    const [items, count] = await Promise.all([
-      this.db.query<AdminReportRow>(
-        `${REPORT_SELECT} WHERE ${REPORT_TARGETS} AND rp.status = ANY($1::text[])
-         ORDER BY ${order('rp.created_at', status === 'open')} LIMIT $2 OFFSET $3`,
-        [statuses, limit, (page - 1) * limit],
-      ),
-      this.db.query<{ total: number }>(
-        `SELECT count(*)::int AS total FROM reports rp
-         WHERE ${REPORT_TARGETS} AND rp.status = ANY($1::text[])`,
-        [statuses],
-      ),
+    const [rows, total] = await Promise.all([
+      this.reportRows()
+        .where('rp.targetType IN (:...targets)', { targets: REPORT_TARGETS })
+        .andWhere('rp.status IN (:...statuses)', { statuses })
+        .orderBy('rp.createdAt', order(status === 'open'))
+        .limit(limit)
+        .offset((page - 1) * limit)
+        .getRawMany<AdminReportRow>(),
+      this.dataSource.getRepository(Report).countBy({ targetType: In(REPORT_TARGETS), status: In(statuses) }),
     ]);
-    return this.paginated(items.rows.map(toAdminReport), count.rows[0]?.total ?? 0, page, limit);
+    return this.paginated(rows.map(toAdminReport), total, page, limit);
   }
 
   private async getReport(id: string) {
-    const { rows } = await this.db.query<AdminReportRow>(`${REPORT_SELECT} WHERE rp.id = $1`, [id]);
-    if (!rows[0]) throw new NotFoundException('Report not found.');
-    return toAdminReport(rows[0]);
+    const row = await this.reportRows().where('rp.id = :id', { id }).getRawOne<AdminReportRow>();
+    if (!row) throw new NotFoundException('Report not found.');
+    return toAdminReport(row);
   }
 
   /**
@@ -478,13 +543,16 @@ export class AdminService {
     action: 'dismiss' | 'remove_content',
     note?: string,
   ) {
-    const photoPaths = await this.db.transaction(async (client) => {
-      const found = await client.query<{ target_type: TargetType; target_id: string; status: string }>(
-        `SELECT target_type, target_id, status FROM reports rp
-         WHERE rp.id = $1 AND ${REPORT_TARGETS} FOR UPDATE`,
-        [id],
-      );
-      const report = found.rows[0];
+    const photoPaths = await this.dataSource.transaction(async (manager) => {
+      // SELECT ... FOR UPDATE: a second admin resolving the same report waits for this
+      // transaction, then sees it closed and gets 409 report_closed (no double action/audit).
+      const report = await manager
+        .getRepository(Report)
+        .createQueryBuilder('rp')
+        .where('rp.id = :id', { id })
+        .andWhere('rp.targetType IN (:...targets)', { targets: REPORT_TARGETS })
+        .setLock('pessimistic_write')
+        .getOne();
       if (!report) throw new NotFoundException('Report not found.');
       if (report.status === 'resolved' || report.status === 'dismissed') {
         throw new ConflictException({
@@ -493,40 +561,44 @@ export class AdminService {
           code: 'report_closed',
         });
       }
+      const targetType = report.targetType as TargetType;
 
       if (action === 'dismiss') {
-        await client.query(
-          "UPDATE reports SET status = 'dismissed', resolved_at = now() WHERE id = $1",
-          [id],
-        );
-        await this.audit(client, admin.id, 'report', id, 'dismiss', note);
+        await manager.update(Report, { id }, { status: 'dismissed', resolvedAt: () => 'now()' });
+        await this.audit(manager, admin.id, 'report', id, 'dismiss', note);
         return [];
       }
 
       const paths: string[] = [];
-      if (report.target_type === 'review') {
-        await client.query("UPDATE reviews SET status = 'rejected' WHERE id = $1 AND status <> 'removed'", [
-          report.target_id,
-        ]);
-      } else if (report.target_type === 'photo') {
-        const photo = await client.query<{ storage_path: string }>(
-          "UPDATE review_photos SET status = 'rejected' WHERE id = $1 RETURNING storage_path",
-          [report.target_id],
-        );
-        paths.push(...photo.rows.map((row) => row.storage_path));
+      if (targetType === 'review') {
+        await manager.update(Review, { id: report.targetId, status: Not('removed') }, { status: 'rejected' });
+      } else if (targetType === 'photo') {
+        const photo = await manager
+          .createQueryBuilder()
+          .update(ReviewPhoto)
+          .set({ status: 'rejected' })
+          .where('id = :id', { id: report.targetId })
+          .returning(['storagePath'])
+          .execute();
+        paths.push(...(photo.raw as Array<{ storage_path: string }>).map((row) => row.storage_path));
       } else {
-        await client.query("UPDATE venues SET status = 'suspended' WHERE id = $1", [report.target_id]);
+        await manager.update(Venue, { id: report.targetId }, { status: 'suspended' });
       }
-      await this.audit(client, admin.id, report.target_type, report.target_id, 'remove_content', note);
+      await this.audit(manager, admin.id, targetType, report.targetId, 'remove_content', note);
 
-      const closed = await client.query<{ id: string }>(
-        `UPDATE reports SET status = 'resolved', resolved_at = now()
-         WHERE target_type = $1 AND target_id = $2 AND status IN ('open', 'reviewing')
-         RETURNING id`,
-        [report.target_type, report.target_id],
-      );
-      for (const row of closed.rows) {
-        await this.audit(client, admin.id, 'report', row.id, 'remove_content', note);
+      const closed = await manager
+        .createQueryBuilder()
+        .update(Report)
+        .set({ status: 'resolved', resolvedAt: () => 'now()' })
+        .where('target_type = :targetType AND target_id = :targetId', {
+          targetType,
+          targetId: report.targetId,
+        })
+        .andWhere('status IN (:...open)', { open: ['open', 'reviewing'] })
+        .returning(['id'])
+        .execute();
+      for (const row of closed.raw as Array<{ id: string }>) {
+        await this.audit(manager, admin.id, 'report', row.id, 'remove_content', note);
       }
       return paths;
     });
@@ -545,21 +617,19 @@ export class AdminService {
         code: 'cannot_change_own_role',
       });
     }
-    return this.db.transaction(async (client) => {
-      const updated = await client.query<{
-        id: string;
-        email: string;
-        display_name: string | null;
-        role: string;
-      }>(
-        `UPDATE users SET role = $2
-         WHERE id = $1 AND deleted_at IS NULL
-         RETURNING id, email, display_name, role`,
-        [userId, role],
-      );
-      const user = updated.rows[0];
+    return this.dataSource.transaction(async (manager) => {
+      const updated = await manager
+        .createQueryBuilder()
+        .update(User)
+        .set({ role })
+        .where('id = :userId AND deleted_at IS NULL', { userId })
+        .returning(['id', 'email', 'displayName', 'role'])
+        .execute();
+      const user = (
+        updated.raw as Array<{ id: string; email: string; display_name: string | null; role: string }>
+      )[0];
       if (!user) throw new NotFoundException('User not found.');
-      await this.audit(client, admin.id, 'user', userId, `set_role:${role}`);
+      await this.audit(manager, admin.id, 'user', userId, `set_role:${role}`);
       return { id: user.id, email: user.email, displayName: user.display_name, role: user.role };
     });
   }
