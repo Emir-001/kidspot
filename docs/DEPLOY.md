@@ -160,6 +160,15 @@ Not: Resend'in alan adı doğrulaması ve Supabase SMTP ayarı alan adı hazır 
     - `www` kullanıyorsanız `https://www.kidspot.app/**` de ekleyin.
 - [ ] **Authentication > Sign In / Providers > Email:** **Confirm email** (e-posta onayı) **açık** olsun.
       Sosyal giriş (Google/Apple) kurulumu isteğe bağlıdır: [AUTH-PROVIDERS.md](AUTH-PROVIDERS.md) §3-5.
+- [ ] **E-posta onayı ve şifre kuralları panelde de `supabase/config.toml` ile aynı olmalı** (bulut proje bu
+      dosyayı kendiliğinden okumaz):
+  - **Authentication > Sign In / Providers > Email:** **Confirm email** açık; **Email OTP Expiration**
+    (onay/sıfırlama bağlantısı ve kodunun geçerlilik süresi) **86400** saniye (24 saat, Supabase'in üst sınırı).
+  - Aynı sayfada (veya **Authentication > Policies / Password Security**): **Minimum password length** = **8**,
+    **Password requirements** = **küçük harf + büyük harf + rakam** ("Lowercase, uppercase letters and digits").
+  - Neden: ders gereksinimi (onay bağlantısı 24 saatte geçersiz olmalı, düzgün şifre yönetimi) ve güvenlik
+    (zayıf şifreler Supabase tarafında `422 weak_password` ile reddedilir; arayüz kontrolü atlanabilse bile).
+    **Doğrulayın:** `Ab1` veya `abcdefgh` ile kayıt reddedilmeli, `Guclu-Sifre1` gibi bir şifreyle kabul edilmeli.
 - [ ] **E-posta (SMTP):** önce 2.5'te Resend'i kurun, sonra **Authentication > Emails > SMTP Settings** alanına
       Resend'in verdiği SMTP bilgilerini girin (host, port, kullanıcı, şifre = Resend API anahtarı,
       gönderen `no-reply@kidspot.app`). SMTP şifresi **gizlidir**: yalnızca Supabase paneline girin.
