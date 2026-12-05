@@ -20,7 +20,7 @@ export class WaitlistService {
           locale: dto.locale ?? null,
           consent: dto.consent,
         })
-        .returning(['email', 'city', 'locale', 'created_at'])
+        .returning(['email', 'city', 'locale', 'createdAt'])
         .execute();
       const row = (
         result.raw as Array<{ email: string; city: string | null; locale: string | null; created_at: Date }>

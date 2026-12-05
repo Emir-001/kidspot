@@ -131,7 +131,7 @@ export class UsersService {
           .insert()
           .into(DeletionRequest)
           .values({ userId: user.id })
-          .returning(['scheduled_for'])
+          .returning(['scheduledFor'])
           .execute();
         queuedFor = (queued.raw as Array<{ scheduled_for: Date }>)[0]?.scheduled_for ?? null;
       }

@@ -124,57 +124,84 @@ export function createOrm(handler: OrmHandler = () => undefined) {
     return defaultResult(call.op, call.kind);
   }
 
-  function queryBuilder(entity: string | undefined, inTransaction: boolean): unknown {
+  /**
+   * `shared.params` is shared with sub-queries (`qb.subQuery()`) and `Brackets`, like
+   * TypeORM, where a sub-query's parameters end up on the parent builder.
+   */
+  function queryBuilder(
+    entity: string | undefined,
+    inTransaction: boolean,
+    shared: { params: Record<string, unknown> } = { params: {} },
+  ): unknown {
     const chain: ChainCall[] = [];
+    const strings: string[] = [];
+    const params = shared.params;
     let target = entity;
+    let kind: OrmCall['kind'] = 'select';
+    let values: unknown;
+    let lock: string | undefined;
+
+    function record(method: string, args: unknown[]): void {
+      chain.push({ method, args });
+      args.forEach((arg, i) => {
+        if (typeof arg === 'string') {
+          strings.push(arg);
+        } else if (Array.isArray(arg)) {
+          strings.push(...arg.filter((a): a is string => typeof a === 'string'));
+        } else if (arg && typeof (arg as { whereFactory?: unknown }).whereFactory === 'function') {
+          // Brackets: run the factory against a recorder sharing our params.
+          const inner = queryBuilder(undefined, inTransaction, shared) as { __strings: string[] };
+          (arg as { whereFactory: (qb: unknown) => void }).whereFactory(inner);
+          strings.push(`(${inner.__strings.join(' ')})`);
+        } else if (
+          i > 0 &&
+          arg &&
+          typeof arg === 'object' &&
+          method !== 'values' &&
+          method !== 'set' &&
+          method !== 'setParameter'
+        ) {
+          Object.assign(params, arg);
+        }
+      });
+      if (method === 'setParameter') params[args[0] as string] = args[1];
+      if (method === 'setParameters') Object.assign(params, args[0]);
+      if (method === 'update') kind = 'update';
+      if (method === 'insert') kind = 'insert';
+      if (method === 'delete') kind = 'delete';
+      if (method === 'values' || method === 'set') values = args[0];
+      if (method === 'setLock') lock = args[0] as string;
+      const cls = args.find(isEntityClass);
+      if (cls && ['update', 'into', 'from', 'delete'].includes(method)) target = cls.name;
+    }
+
     const proxy: unknown = new Proxy(
       {},
       {
         get(_target, prop) {
           if (prop === 'then') return undefined;
+          if (prop === '__strings') return strings;
           const method = String(prop);
+          if (method === 'subQuery') return () => queryBuilder(undefined, inTransaction, shared);
+          if (method === 'getQuery') return () => `(${strings.join(' ')})`;
+          if (method === 'getParameters') return () => params;
           if (TERMINALS.has(method)) {
-            return () => {
-              const strings: string[] = [];
-              const params: Record<string, unknown> = {};
-              let kind: OrmCall['kind'] = 'select';
-              let values: unknown;
-              let lock: string | undefined;
-              for (const c of chain) {
-                for (const arg of c.args) {
-                  if (typeof arg === 'string') strings.push(arg);
-                  else if (Array.isArray(arg)) strings.push(...arg.filter((a): a is string => typeof a === 'string'));
-                }
-                if (c.method === 'update') kind = 'update';
-                if (c.method === 'insert') kind = 'insert';
-                if (c.method === 'delete') kind = 'delete';
-                if (c.method === 'values' || c.method === 'set') values = c.args[0];
-                if (c.method === 'setLock') lock = c.args[0] as string;
-                if (c.method === 'setParameter') params[c.args[0] as string] = c.args[1];
-                const named = c.args.find(
-                  (a, i) => i > 0 && a && typeof a === 'object' && !Array.isArray(a) && c.method !== 'values',
-                );
-                if (named && c.method !== 'set') Object.assign(params, named);
-                if (c.method === 'setParameters') Object.assign(params, c.args[0]);
-              }
-              return dispatch({
+            return () =>
+              dispatch({
                 op: method,
                 entity: target,
                 chain: [...chain],
                 args: [],
                 text: strings.join('\n'),
-                params,
+                params: { ...params },
                 kind,
                 values,
                 lock,
                 inTransaction,
               });
-            };
           }
           return (...args: unknown[]) => {
-            chain.push({ method, args });
-            const cls = args.find(isEntityClass);
-            if (cls && ['update', 'into', 'from', 'delete'].includes(method)) target = cls.name;
+            record(method, args);
             return proxy;
           };
         },
