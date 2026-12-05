@@ -37,7 +37,7 @@ jobs:
         run: npm run build --workspace @kidspot/api
 
   api-db:
-    name: API migrations (up, down, up, seed)
+    name: API migrations (up, down, up, entity check, seed)
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
@@ -77,6 +77,8 @@ jobs:
           npm run db:revert | tee /dev/stderr | grep -q "Nothing to revert"
       - name: Migrate up again
         run: npm run db:migrate
+      - name: Entities match migrations (TypeORM schema diff must be empty)
+        run: npm run db:check-entities --workspace @kidspot/api
       - name: Seed
         run: npm run db:seed
 

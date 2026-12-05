@@ -12,6 +12,7 @@
     "test": "jest --passWithNoTests",
     "migration:run": "ts-node -r tsconfig-paths/register src/database/run-migrations.ts up",
     "migration:revert": "ts-node -r tsconfig-paths/register src/database/run-migrations.ts down",
+    "db:check-entities": "ts-node -r tsconfig-paths/register src/database/check-entities.ts",
     "seed": "ts-node -r tsconfig-paths/register src/database/seed.ts",
     "admin:grant": "ts-node -r tsconfig-paths/register src/database/grant-admin.ts",
     "purge:deletions": "ts-node -r tsconfig-paths/register src/modules/purge/purge.cli.ts"
@@ -24,6 +25,7 @@
     "@nestjs/platform-express": "^11.0.0",
     "@nestjs/schedule": "^12.0.4",
     "@nestjs/throttler": "^6.7.1",
+    "@nestjs/typeorm": "^12.0.3",
     "@sentry/node": "^11.14.0",
     "@supabase/supabase-js": "^2.119.0",
     "class-transformer": "^0.5.1",
@@ -36,7 +38,8 @@
     "pino": "^10.4.0",
     "pino-http": "^11.0.0",
     "reflect-metadata": "^0.2.2",
-    "rxjs": "^7.8.1"
+    "rxjs": "^7.8.1",
+    "typeorm": "^0.3.31"
   },
   "devDependencies": {
     "@nestjs/cli": "^11.0.0",
