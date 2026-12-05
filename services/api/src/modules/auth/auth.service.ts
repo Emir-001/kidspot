@@ -5,10 +5,12 @@ import {
   GoneException,
   Injectable,
 } from '@nestjs/common';
+import { InjectDataSource } from '@nestjs/typeorm';
 import { isIP } from 'node:net';
-import { DatabaseService } from '../../database/database.service';
+import { DataSource } from 'typeorm';
 import type { AuthenticatedUser } from '../../common/types/authenticated-user';
-import { toPublicUser, USER_COLUMNS, type UserRow } from '../users/users.service';
+import { ConsentRecord, User } from '../../database/entities';
+import { toPublicUser } from '../users/users.service';
 import { isOldEnough, isPlausibleBirthYear, MIN_USER_AGE } from './age-gate';
 import type { AuthSyncDto } from './dto/auth-sync.dto';
 import { SupabaseAdminService } from './supabase-admin.service';
@@ -18,10 +20,13 @@ export interface RequestMeta {
   userAgent?: string;
 }
 
+/** Thrown inside the transaction when the email belongs to another profile. */
+class EmailInUse extends Error {}
+
 @Injectable()
 export class AuthService {
   constructor(
-    private readonly db: DatabaseService,
+    @InjectDataSource() private readonly dataSource: DataSource,
     private readonly supabaseAdmin: SupabaseAdminService,
   ) {}
 
@@ -42,7 +47,7 @@ export class AuthService {
     }
 
     if (!isOldEnough(input.birthYear)) {
-      await this.db.query('DELETE FROM users WHERE id = $1', [authUser.id]);
+      await this.dataSource.getRepository(User).delete({ id: authUser.id });
       await this.supabaseAdmin.deleteAuthUser(authUser.id);
       throw new ForbiddenException({
         message:
@@ -66,28 +71,51 @@ export class AuthService {
     const ip = meta.ip && isIP(meta.ip) ? meta.ip : null;
     const userAgent = meta.userAgent ? meta.userAgent.slice(0, 512) : null;
 
-    let row: UserRow | undefined;
+    let profile: User | undefined;
     try {
-      row = await this.db.transaction(async (client) => {
-        const { rows } = await client.query<UserRow>(
-          `INSERT INTO users (id, email, display_name, locale, birth_year, age_verified, parental_consent)
-           VALUES ($1, $2, $3, COALESCE($4, 'en'), $5, TRUE, 'not_required')
-           ON CONFLICT (id) DO UPDATE
-             SET email = EXCLUDED.email,
-                 display_name = COALESCE(EXCLUDED.display_name, users.display_name),
-                 -- $4 (not EXCLUDED) so an omitted locale keeps the stored one.
-                 locale = COALESCE($4, users.locale),
-                 birth_year = EXCLUDED.birth_year,
-                 age_verified = TRUE,
-                 parental_consent = 'not_required',
-                 updated_at = now()
-             WHERE users.deleted_at IS NULL
-           RETURNING ${USER_COLUMNS}`,
-          [authUser.id, email, input.displayName ?? null, input.locale ?? null, input.birthYear],
-        );
-        if (!rows[0]) {
-          // Conflict on a soft-deleted profile: the update was skipped.
-          return undefined;
+      profile = await this.dataSource.transaction(async (manager) => {
+        // 1) New profile: INSERT ... ON CONFLICT DO NOTHING. Two concurrent first syncs
+        //    cannot both insert: the loser's insert waits for the winner and then does nothing.
+        const inserted = await manager
+          .createQueryBuilder()
+          .insert()
+          .into(User)
+          .values({
+            id: authUser.id,
+            email,
+            displayName: input.displayName ?? null,
+            locale: input.locale ?? 'en',
+            birthYear: input.birthYear,
+            ageVerified: true,
+            parentalConsent: 'not_required',
+          })
+          .orIgnore()
+          .returning(['id'])
+          .execute();
+
+        if (!inserted.raw.length) {
+          // 2) Existing profile: lock the row (SELECT ... FOR UPDATE) and update it.
+          const existing = await manager
+            .getRepository(User)
+            .createQueryBuilder('u')
+            .where('u.id = :id', { id: authUser.id })
+            .setLock('pessimistic_write')
+            .getOne();
+          // No row with this id, so the ignored conflict was on users_email_key.
+          if (!existing) throw new EmailInUse();
+          // Soft-deleted profile: left untouched.
+          if (existing.deletedAt !== null) return undefined;
+
+          await manager.update(User, { id: authUser.id }, {
+            email,
+            // An omitted display name / locale keeps the stored one.
+            displayName: input.displayName ?? existing.displayName,
+            locale: input.locale ?? existing.locale,
+            birthYear: input.birthYear,
+            ageVerified: true,
+            parentalConsent: 'not_required',
+            updatedAt: () => 'now()',
+          });
         }
 
         const consents: Array<[string, boolean]> = [
@@ -97,18 +125,21 @@ export class AuthService {
         if (input.marketingOptIn !== undefined) {
           consents.push(['marketing', input.marketingOptIn]);
         }
-        for (const [type, granted] of consents) {
-          await client.query(
-            `INSERT INTO consent_records
-               (user_id, consent_type, granted, policy_version, ip_address, user_agent)
-             VALUES ($1, $2, $3, $4, $5, $6)`,
-            [authUser.id, type, granted, input.policyVersion, ip, userAgent],
-          );
-        }
-        return rows[0];
+        await manager.insert(
+          ConsentRecord,
+          consents.map(([consentType, granted]) => ({
+            userId: authUser.id,
+            consentType,
+            granted,
+            policyVersion: input.policyVersion,
+            ipAddress: ip,
+            userAgent,
+          })),
+        );
+        return manager.findOneByOrFail(User, { id: authUser.id });
       });
     } catch (error) {
-      if ((error as { code?: string }).code === '23505') {
+      if (error instanceof EmailInUse || (error as { code?: string }).code === '23505') {
         throw new ConflictException({
           message: 'This email address belongs to another KidSpot profile.',
           error: 'Conflict',
@@ -118,7 +149,7 @@ export class AuthService {
       throw error;
     }
 
-    if (!row) {
+    if (!profile) {
       throw new GoneException({
         message: 'This account has been deleted.',
         error: 'Gone',
@@ -126,6 +157,6 @@ export class AuthService {
       });
     }
 
-    return toPublicUser(row);
+    return toPublicUser(profile);
   }
 }

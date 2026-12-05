@@ -1,10 +1,19 @@
 import { Injectable } from '@nestjs/common';
-import { DatabaseService } from '../../database/database.service';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { Venue } from '../../database/entities';
+import { selectAs } from '../../database/select-as';
 import type { SearchDto } from './dto/search.dto';
+
+/** websearch_to_tsquery over the generated `search_vector` column. */
+// Raw SQL (allowed): PostgreSQL full-text search expression (bound :q parameter).
+const MATCHES_QUERY = "v.searchVector @@ websearch_to_tsquery('simple', :q)";
+// Raw SQL (allowed): PostgreSQL full-text ranking (bound :q parameter).
+const RANK = "ts_rank(v.searchVector, websearch_to_tsquery('simple', :q))";
 
 @Injectable()
 export class SearchService {
-  constructor(private readonly db: DatabaseService) {}
+  constructor(@InjectRepository(Venue) private readonly venues: Repository<Venue>) {}
 
   /**
    * Postgres full-text search over name/description/city/address.
@@ -12,34 +21,39 @@ export class SearchService {
    * outgrows a single city — the controller contract stays identical.
    */
   async search(dto: SearchDto) {
-    const values: unknown[] = [dto.q];
-    const conditions: string[] = [
-      "v.status = 'published'",
-      'v.search_vector @@ websearch_to_tsquery(\'simple\', $1)',
-    ];
+    const qb = selectAs(this.venues.createQueryBuilder('v'), {
+      id: 'v.id',
+      slug: 'v.slug',
+      name: 'v.name',
+      venue_type: 'v.venueType',
+      city: 'v.city',
+      country: 'v.country',
+      age_min: 'v.ageMin',
+      age_max: 'v.ageMax',
+      price_range: 'v.priceRange',
+      average_rating: 'v.averageRating',
+      review_count: 'v.reviewCount',
+      // Raw SQL (allowed): PostGIS point -> latitude / longitude.
+      lat: 'ST_Y(v.location::geometry)',
+      lng: 'ST_X(v.location::geometry)',
+      rank: RANK,
+    })
+      .where('v.status = :status', { status: 'published' })
+      .andWhere(MATCHES_QUERY, { q: dto.q });
 
     if (dto.city) {
-      values.push(dto.city);
-      conditions.push(`v.city ILIKE $${values.length}`);
+      qb.andWhere('v.city ILIKE :city', { city: dto.city });
     }
     if (dto.venueType) {
-      values.push(dto.venueType);
-      conditions.push(`v.venue_type = $${values.length}`);
+      qb.andWhere('v.venueType = :venueType', { venueType: dto.venueType });
     }
 
-    values.push(dto.limit ?? 20);
-
-    const { rows } = await this.db.query(
-      `SELECT v.id, v.slug, v.name, v.venue_type, v.city, v.country,
-              v.age_min, v.age_max, v.price_range, v.average_rating, v.review_count,
-              ST_Y(v.location::geometry) AS lat, ST_X(v.location::geometry) AS lng,
-              ts_rank(v.search_vector, websearch_to_tsquery('simple', $1)) AS rank
-       FROM venues v
-       WHERE ${conditions.join(' AND ')}
-       ORDER BY rank DESC, v.average_rating DESC, v.review_count DESC
-       LIMIT $${values.length}`,
-      values,
-    );
+    const rows = await qb
+      .orderBy('rank', 'DESC')
+      .addOrderBy('v.averageRating', 'DESC')
+      .addOrderBy('v.reviewCount', 'DESC')
+      .limit(dto.limit ?? 20)
+      .getRawMany();
 
     return {
       query: dto.q,

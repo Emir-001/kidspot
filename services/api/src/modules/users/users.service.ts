@@ -1,44 +1,26 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
+import { DataSource, IsNull, Not, Repository } from 'typeorm';
+import type { QueryDeepPartialEntity } from 'typeorm/query-builder/QueryPartialEntity';
 import type { AuthenticatedUser } from '../../common/types/authenticated-user';
-import { DatabaseService } from '../../database/database.service';
+import { ConsentRecord, DeletionRequest, Review, User } from '../../database/entities';
 import { SupabaseAdminService } from '../auth/supabase-admin.service';
 import { REVIEW_PHOTO_BUCKET } from '../uploads/review-photo-url';
 import type { UpdateProfileDto } from './dto/update-profile.dto';
 
-export interface UserRow {
-  id: string;
-  email: string;
-  display_name: string | null;
-  role: string;
-  locale: string;
-  age_verified: boolean;
-  parental_consent: string;
-  created_at: Date;
-  updated_at: Date;
-}
-
-export const USER_COLUMNS = `id, email, display_name, role, locale, age_verified, parental_consent,
-         created_at, updated_at`;
-
-const SELECT_USER = `
-  SELECT ${USER_COLUMNS}
-  FROM users
-  WHERE id = $1 AND deleted_at IS NULL
-`;
-
-export function toPublicUser(row: UserRow) {
+export function toPublicUser(user: User) {
   return {
-    id: row.id,
-    email: row.email,
-    displayName: row.display_name,
-    role: row.role,
-    locale: row.locale,
-    ageVerified: row.age_verified,
-    parentalConsent: row.parental_consent,
+    id: user.id,
+    email: user.email,
+    displayName: user.displayName,
+    role: user.role,
+    locale: user.locale,
+    ageVerified: user.ageVerified,
+    parentalConsent: user.parentalConsent,
     /** Passed the 18+ gate via POST /auth/sync; clients send others to onboarding. */
-    onboarded: row.age_verified,
-    createdAt: row.created_at,
-    updatedAt: row.updated_at,
+    onboarded: user.ageVerified,
+    createdAt: user.createdAt,
+    updatedAt: user.updatedAt,
   };
 }
 
@@ -55,13 +37,14 @@ function profileIncomplete(status: 403 | 404) {
 @Injectable()
 export class UsersService {
   constructor(
-    private readonly db: DatabaseService,
+    @InjectRepository(User) private readonly users: Repository<User>,
+    @InjectDataSource() private readonly dataSource: DataSource,
     private readonly supabaseAdmin: SupabaseAdminService,
   ) {}
 
-  async findProfile(userId: string): Promise<UserRow | null> {
-    const { rows } = await this.db.query<UserRow>(SELECT_USER, [userId]);
-    return rows[0] ?? null;
+  /** Active (not soft-deleted) profile, or null. */
+  findProfile(userId: string): Promise<User | null> {
+    return this.users.findOneBy({ id: userId, deletedAt: IsNull() });
   }
 
   /**
@@ -69,15 +52,15 @@ export class UsersService {
    * Write endpoints (reviews, votes, reports, uploads) call this and get
    * 403 `profile_incomplete` until the user has been onboarded.
    */
-  async requireOnboarded(user: AuthenticatedUser): Promise<UserRow> {
+  async requireOnboarded(user: AuthenticatedUser): Promise<User> {
     const profile = await this.findProfile(user.id);
-    if (!profile?.age_verified) {
+    if (!profile?.ageVerified) {
       throw profileIncomplete(403);
     }
     return profile;
   }
 
-  async requireProfile(user: AuthenticatedUser): Promise<UserRow> {
+  async requireProfile(user: AuthenticatedUser): Promise<User> {
     const profile = await this.findProfile(user.id);
     if (!profile) {
       throw profileIncomplete(404);
@@ -91,19 +74,24 @@ export class UsersService {
 
   async updateMe(user: AuthenticatedUser, dto: UpdateProfileDto) {
     await this.requireProfile(user);
-    const { rows } = await this.db.query<UserRow>(
-      `UPDATE users
-       SET display_name = COALESCE($2, display_name),
-           locale = COALESCE($3, locale)
-       WHERE id = $1 AND deleted_at IS NULL
-       RETURNING ${USER_COLUMNS}`,
-      [user.id, dto.displayName ?? null, dto.locale ?? null],
-    );
+    // Omitted (or null) fields keep their value. With nothing to change the row is still
+    // touched, as before: users_touch_trigger bumps updated_at on every UPDATE.
+    const changes: QueryDeepPartialEntity<User> = {};
+    if (dto.displayName != null) changes.displayName = dto.displayName;
+    if (dto.locale != null) changes.locale = dto.locale;
+    if (Object.keys(changes).length === 0) changes.updatedAt = () => 'now()';
 
-    if (!rows[0]) {
+    const result = await this.users
+      .createQueryBuilder()
+      .update(User)
+      .set(changes)
+      .where('id = :id AND deleted_at IS NULL', { id: user.id })
+      .execute();
+    const updated = result.affected ? await this.findProfile(user.id) : null;
+    if (!updated) {
       throw profileIncomplete(404);
     }
-    return toPublicUser(rows[0]);
+    return toPublicUser(updated);
   }
 
   /**
@@ -127,53 +115,68 @@ export class UsersService {
   async requestDeletion(
     user: AuthenticatedUser,
   ): Promise<{ scheduledFor: Date | null; authUserDeleted: boolean; photosDeleted: boolean }> {
-    const rows = await this.db.transaction(async (client) => {
-      const queued = await client.query<{ scheduled_for: Date }>(
-        `WITH soft AS (
-           UPDATE users
-           SET deleted_at = now(),
-               email = id::text || '@deleted.invalid'
-           WHERE id = $1 AND deleted_at IS NULL
-           RETURNING id
-         )
-         INSERT INTO deletion_requests (user_id)
-         SELECT id FROM soft
-         RETURNING scheduled_for`,
-        [user.id],
-      );
-      await client.query(
-        "UPDATE reviews SET status = 'removed' WHERE user_id = $1 AND status <> 'removed'",
-        [user.id],
-      );
-      return queued.rows;
+    const scheduledFor = await this.dataSource.transaction(async (manager) => {
+      // The UPDATE row-locks the profile until commit: a concurrent second request
+      // waits, then sees deleted_at set, matches nothing and queues no duplicate.
+      const soft = await manager
+        .createQueryBuilder()
+        .update(User)
+        .set({ deletedAt: () => 'now()', email: () => "id::text || '@deleted.invalid'" })
+        .where('id = :id AND deleted_at IS NULL', { id: user.id })
+        .execute();
+      let queuedFor: Date | null = null;
+      if (soft.affected) {
+        const queued = await manager
+          .createQueryBuilder()
+          .insert()
+          .into(DeletionRequest)
+          .values({ userId: user.id })
+          .returning(['scheduled_for'])
+          .execute();
+        queuedFor = (queued.raw as Array<{ scheduled_for: Date }>)[0]?.scheduled_for ?? null;
+      }
+      await manager.update(Review, { userId: user.id, status: Not('removed') }, { status: 'removed' });
+      return queuedFor;
     });
 
     const photosDeleted = await this.supabaseAdmin.deleteUserFolder(REVIEW_PHOTO_BUCKET, user.id);
     const authUserDeleted = await this.supabaseAdmin.deleteAuthUser(user.id);
-    return { scheduledFor: rows[0]?.scheduled_for ?? null, authUserDeleted, photosDeleted };
+    return { scheduledFor, authUserDeleted, photosDeleted };
   }
 
   /** GDPR Art. 20 data export — JSON of everything tied to the account. */
   async exportMe(user: AuthenticatedUser) {
     const profile = await this.requireProfile(user);
+    // getRawMany(): the export keeps its snake_case keys.
     const [reviews, consents] = await Promise.all([
-      this.db.query(
-        `SELECT id, venue_id, overall_rating, comment, created_at
-         FROM reviews WHERE user_id = $1 ORDER BY created_at`,
-        [user.id],
-      ),
-      this.db.query(
-        `SELECT consent_type, granted, policy_version, created_at
-         FROM consent_records WHERE user_id = $1 ORDER BY created_at`,
-        [user.id],
-      ),
+      this.dataSource
+        .getRepository(Review)
+        .createQueryBuilder('r')
+        .select('r.id', 'id')
+        .addSelect('r.venueId', 'venue_id')
+        .addSelect('r.overallRating', 'overall_rating')
+        .addSelect('r.comment', 'comment')
+        .addSelect('r.createdAt', 'created_at')
+        .where('r.userId = :userId', { userId: user.id })
+        .orderBy('r.createdAt')
+        .getRawMany(),
+      this.dataSource
+        .getRepository(ConsentRecord)
+        .createQueryBuilder('c')
+        .select('c.consentType', 'consent_type')
+        .addSelect('c.granted', 'granted')
+        .addSelect('c.policyVersion', 'policy_version')
+        .addSelect('c.createdAt', 'created_at')
+        .where('c.userId = :userId', { userId: user.id })
+        .orderBy('c.createdAt')
+        .getRawMany(),
     ]);
 
     return {
       exportedAt: new Date().toISOString(),
       profile: toPublicUser(profile),
-      reviews: reviews.rows,
-      consents: consents.rows,
+      reviews,
+      consents,
     };
   }
 }

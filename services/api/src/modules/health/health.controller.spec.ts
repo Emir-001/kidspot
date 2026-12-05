@@ -1,7 +1,7 @@
 import { HealthController } from './health.controller';
 
-function setup(query: jest.Mock) {
-  const controller = new HealthController({ query } as never);
+function setup(ping: jest.Mock) {
+  const controller = new HealthController({ ping } as never);
   const res = { status: jest.fn() };
   return { controller, res };
 }

@@ -21,7 +21,7 @@ export class AdminGuard implements CanActivate {
     const request = context.switchToHttp().getRequest<{ user?: AuthenticatedUser }>();
     const user = request.user;
     const profile = user ? await this.usersService.findProfile(user.id) : null;
-    if (!profile || !profile.age_verified || profile.role !== 'admin') {
+    if (!profile || !profile.ageVerified || profile.role !== 'admin') {
       throw new ForbiddenException({
         message: 'Administrator access required.',
         error: 'Forbidden',

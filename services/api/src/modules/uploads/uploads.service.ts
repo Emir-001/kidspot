@@ -1,6 +1,8 @@
 import { BadGatewayException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
 import type { AuthenticatedUser } from '../../common/types/authenticated-user';
-import { DatabaseService } from '../../database/database.service';
+import { Venue } from '../../database/entities';
 import { SupabaseAdminService } from '../auth/supabase-admin.service';
 import { UsersService } from '../users/users.service';
 import type { ReviewPhotoUploadDto } from './dto/review-photo-upload.dto';
@@ -19,7 +21,7 @@ export class UploadsService {
   private readonly logger = new Logger(UploadsService.name);
 
   constructor(
-    private readonly db: DatabaseService,
+    @InjectRepository(Venue) private readonly venues: Repository<Venue>,
     private readonly usersService: UsersService,
     private readonly supabaseAdmin: SupabaseAdminService,
   ) {}
@@ -33,11 +35,8 @@ export class UploadsService {
   async createReviewPhotoTicket(user: AuthenticatedUser, dto: ReviewPhotoUploadDto) {
     await this.usersService.requireOnboarded(user);
 
-    const venue = await this.db.query(
-      "SELECT 1 FROM venues WHERE id = $1 AND status = 'published'",
-      [dto.venueId],
-    );
-    if (!venue.rowCount) {
+    const venueIsPublic = await this.venues.existsBy({ id: dto.venueId, status: 'published' });
+    if (!venueIsPublic) {
       throw new NotFoundException('Venue not found.');
     }
 

@@ -24,15 +24,15 @@ async function rejection(promise: Promise<unknown>): Promise<ForbiddenException>
 
 describe('AdminGuard', () => {
   it('onboarded admin geçer', async () => {
-    const { guard, findProfile } = guardWith({ role: 'admin', age_verified: true });
+    const { guard, findProfile } = guardWith({ role: 'admin', ageVerified: true });
     await expect(guard.canActivate(context({ id: 'u1' }))).resolves.toBe(true);
     expect(findProfile).toHaveBeenCalledWith('u1');
   });
 
   it.each([
-    ['parent', { role: 'parent', age_verified: true }],
-    ['venue_owner', { role: 'venue_owner', age_verified: true }],
-    ['onboarding tamamlanmamış admin', { role: 'admin', age_verified: false }],
+    ['parent', { role: 'parent', ageVerified: true }],
+    ['venue_owner', { role: 'venue_owner', ageVerified: true }],
+    ['onboarding tamamlanmamış admin', { role: 'admin', ageVerified: false }],
     ['profili olmayan (silinmiş) kullanıcı', null],
   ])('%s → 403 admin_required', async (_label, profile) => {
     const { guard } = guardWith(profile);
@@ -42,7 +42,7 @@ describe('AdminGuard', () => {
   });
 
   it('request.user yoksa (JwtAuthGuard atlanmışsa) 403 döner ve DB sorgulanmaz', async () => {
-    const { guard, findProfile } = guardWith({ role: 'admin', age_verified: true });
+    const { guard, findProfile } = guardWith({ role: 'admin', ageVerified: true });
     const error = await rejection(guard.canActivate(context(undefined)));
     expect(error.getResponse()).toMatchObject({ code: 'admin_required' });
     expect(findProfile).not.toHaveBeenCalled();

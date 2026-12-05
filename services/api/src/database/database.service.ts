@@ -1,5 +1,7 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { InjectDataSource } from '@nestjs/typeorm';
 import { Pool, PoolClient, QueryResult, QueryResultRow } from 'pg';
+import { DataSource } from 'typeorm';
 import { databaseSslConfig } from './ssl';
 
 /**
@@ -12,7 +14,7 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(DatabaseService.name);
   private readonly pool: Pool;
 
-  constructor() {
+  constructor(@InjectDataSource() private readonly dataSource: DataSource) {
     const connectionString = process.env.DATABASE_URL;
     if (!connectionString) {
       throw new Error('DATABASE_URL is not set. Copy services/api/.env.example to .env');
@@ -38,6 +40,12 @@ export class DatabaseService implements OnModuleInit, OnModuleDestroy {
 
   async onModuleDestroy(): Promise<void> {
     await this.pool.end();
+  }
+
+  /** Health-check round trip to the database. */
+  async ping(): Promise<void> {
+    // Raw SQL (allowed): health-check DB ping.
+    await this.dataSource.query('SELECT 1');
   }
 
   query<T extends QueryResultRow = QueryResultRow>(

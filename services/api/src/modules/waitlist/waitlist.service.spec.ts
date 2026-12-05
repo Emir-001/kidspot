@@ -1,5 +1,6 @@
 import { ConflictException, HttpException } from '@nestjs/common';
-import type { DatabaseService } from '../../database/database.service';
+import { createOrm, type OrmCall } from '../../../test/orm-mock';
+import { WaitlistEntry } from '../../database/entities';
 import type { JoinWaitlistDto } from './dto/join-waitlist.dto';
 import { WaitlistService } from './waitlist.service';
 
@@ -14,9 +15,10 @@ function pgError(code: string, message = 'pg error'): Error {
   return Object.assign(new Error(message), { code });
 }
 
-function setup(query: jest.Mock) {
-  const db = { query } as unknown as DatabaseService;
-  return new WaitlistService(db);
+/** `insert` answers the INSERT INTO waitlist (returns the RETURNING rows or throws). */
+function setup(insert: () => unknown) {
+  const orm = createOrm((q: OrmCall) => (q.kind === 'insert' ? insert() : undefined));
+  return { service: new WaitlistService(orm.repo(WaitlistEntry)), orm };
 }
 
 async function captureRejection(promise: Promise<unknown>): Promise<unknown> {
@@ -30,8 +32,9 @@ async function captureRejection(promise: Promise<unknown>): Promise<unknown> {
 
 describe('WaitlistService.join', () => {
   it('pg 23505 (unique ihlali) hatasını 409 ConflictException olarak fırlatır', async () => {
-    const query = jest.fn().mockRejectedValue(pgError('23505', 'duplicate key value'));
-    const service = setup(query);
+    const { service } = setup(() => {
+      throw pgError('23505', 'duplicate key value');
+    });
 
     const error = await captureRejection(service.join(dto));
 
@@ -42,7 +45,9 @@ describe('WaitlistService.join', () => {
 
   it('23505 dışındaki veritabanı hatalarını olduğu gibi yeniden fırlatır', async () => {
     const original = pgError('23514', 'check constraint violated');
-    const service = setup(jest.fn().mockRejectedValue(original));
+    const { service } = setup(() => {
+      throw original;
+    });
 
     const error = await captureRejection(service.join(dto));
 
@@ -52,11 +57,9 @@ describe('WaitlistService.join', () => {
 
   it('yeni kayıt başarılıysa e-posta, şehir, dil ve oluşturulma zamanını döndürür', async () => {
     const createdAt = new Date('2026-01-15T10:00:00.000Z');
-    const query = jest.fn().mockResolvedValue({
-      rowCount: 1,
-      rows: [{ email: dto.email, city: 'Istanbul', locale: 'tr', created_at: createdAt }],
-    });
-    const service = setup(query);
+    const { service } = setup(() => ({
+      raw: [{ email: dto.email, city: 'Istanbul', locale: 'tr', created_at: createdAt }],
+    }));
 
     await expect(service.join(dto)).resolves.toEqual({
       email: dto.email,
@@ -67,15 +70,17 @@ describe('WaitlistService.join', () => {
   });
 
   it('boş şehir alanını NULL olarak saklar', async () => {
-    const query = jest.fn().mockResolvedValue({
-      rowCount: 1,
-      rows: [{ email: dto.email, city: null, locale: null, created_at: new Date(0) }],
-    });
-    const service = setup(query);
+    const { service, orm } = setup(() => ({
+      raw: [{ email: dto.email, city: null, locale: null, created_at: new Date(0) }],
+    }));
 
     await service.join({ ...dto, city: '', locale: undefined });
 
-    const [, params] = query.mock.calls[0];
-    expect(params).toEqual([dto.email, null, null, true]);
+    expect(orm.find('execute', 'WaitlistEntry')?.values).toEqual({
+      email: dto.email,
+      city: null,
+      locale: null,
+      consent: true,
+    });
   });
 });

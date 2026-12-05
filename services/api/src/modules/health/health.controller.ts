@@ -24,7 +24,7 @@ export class HealthController {
   @Get()
   async check() {
     const startedAt = Date.now();
-    await this.db.query('SELECT 1');
+    await this.db.ping();
     return {
       status: 'ok',
       uptimeSeconds: Math.round(process.uptime()),
@@ -48,7 +48,7 @@ export class HealthController {
 
   private async checkDatabase(): Promise<CheckResult> {
     try {
-      await withTimeout(this.db.query('SELECT 1'), READINESS_TIMEOUT_MS);
+      await withTimeout(this.db.ping(), READINESS_TIMEOUT_MS);
       return 'ok';
     } catch (error) {
       this.logger.warn(`Readiness: database check failed: ${error instanceof Error ? error.message : String(error)}`);
