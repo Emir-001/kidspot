@@ -1,4 +1,3 @@
-import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayUnique,
@@ -12,31 +11,32 @@ import {
   Min,
   MinLength,
 } from 'class-validator';
+import { ToNumber } from '../../../common/validation/body-fields';
 import { MAX_REVIEW_PHOTOS } from '../../uploads/review-photo-url';
 
 export class CreateReviewDto {
-  @Type(() => Number)
+  @ToNumber()
   @IsInt()
   @Min(1)
   @Max(5)
   overallRating!: number;
 
   @IsOptional()
-  @Type(() => Number)
+  @ToNumber()
   @IsInt()
   @Min(1)
   @Max(5)
   cleanlinessRating?: number;
 
   @IsOptional()
-  @Type(() => Number)
+  @ToNumber()
   @IsInt()
   @Min(1)
   @Max(5)
   funRating?: number;
 
   @IsOptional()
-  @Type(() => Number)
+  @ToNumber()
   @IsInt()
   @Min(1)
   @Max(5)

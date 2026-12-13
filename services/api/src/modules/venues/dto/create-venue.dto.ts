@@ -1,4 +1,3 @@
-import { Type } from 'class-transformer';
 import {
   IsBoolean,
   IsIn,
@@ -13,6 +12,7 @@ import {
   Min,
   MinLength,
 } from 'class-validator';
+import { ToNumber } from '../../../common/validation/body-fields';
 import { PRICE_RANGES, VENUE_TYPES } from './list-venues.dto';
 
 export class CreateVenueDto {
@@ -30,26 +30,26 @@ export class CreateVenueDto {
   venueType!: (typeof VENUE_TYPES)[number];
 
   @IsOptional()
-  @Type(() => Number)
+  @ToNumber()
   @IsInt()
   @Min(0)
   @Max(18)
   ageMin?: number;
 
   @IsOptional()
-  @Type(() => Number)
+  @ToNumber()
   @IsInt()
   @Min(0)
   @Max(18)
   ageMax?: number;
 
-  @Type(() => Number)
+  @ToNumber()
   @IsNumber()
   @Min(-90)
   @Max(90)
   lat!: number;
 
-  @Type(() => Number)
+  @ToNumber()
   @IsNumber()
   @Min(-180)
   @Max(180)

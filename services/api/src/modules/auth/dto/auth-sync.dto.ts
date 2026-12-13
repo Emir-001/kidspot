@@ -10,6 +10,7 @@ import {
   Min,
   MinLength,
 } from 'class-validator';
+import { IsOptionalNonNull } from '../../../common/validation/body-fields';
 
 /** `POST /auth/sync` body (shared-types `SyncProfileInput`). */
 export class AuthSyncDto {
@@ -38,7 +39,8 @@ export class AuthSyncDto {
   @Equals(true, { message: 'acceptPrivacy must be true' })
   acceptPrivacy!: true;
 
-  @IsOptional()
+  /** Omit when not asked; `null` → 400 (consent_records.granted is NOT NULL). */
+  @IsOptionalNonNull()
   @IsBoolean()
   marketingOptIn?: boolean;
 

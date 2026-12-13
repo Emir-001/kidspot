@@ -1,4 +1,3 @@
-import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayUnique,
@@ -12,40 +11,47 @@ import {
   Min,
   MinLength,
 } from 'class-validator';
+import { IsOptionalNonNull, ToNumber } from '../../../common/validation/body-fields';
 import { MAX_REVIEW_PHOTOS } from '../../uploads/review-photo-url';
 
-/** `PATCH /reviews/:id` body: every field optional; omitted fields keep their value. */
+/**
+ * `PATCH /reviews/:id` body: every field optional; omitted fields keep their value.
+ * overallRating, comment and photos reject `null` (400): overall_rating/photos are
+ * NOT NULL, and a null comment would be moderated as "no text" while the stored
+ * comment stays (a pending review could be republished). A null category rating or
+ * visitDate keeps the stored value, as before.
+ */
 export class UpdateReviewDto {
-  @IsOptional()
-  @Type(() => Number)
+  @IsOptionalNonNull()
+  @ToNumber()
   @IsInt()
   @Min(1)
   @Max(5)
   overallRating?: number;
 
   @IsOptional()
-  @Type(() => Number)
+  @ToNumber()
   @IsInt()
   @Min(1)
   @Max(5)
   cleanlinessRating?: number;
 
   @IsOptional()
-  @Type(() => Number)
+  @ToNumber()
   @IsInt()
   @Min(1)
   @Max(5)
   funRating?: number;
 
   @IsOptional()
-  @Type(() => Number)
+  @ToNumber()
   @IsInt()
   @Min(1)
   @Max(5)
   safetyRating?: number;
 
   /** Minimum 20 characters, per product spec. */
-  @IsOptional()
+  @IsOptionalNonNull()
   @IsString()
   @MinLength(20)
   @MaxLength(4000)
@@ -55,7 +61,7 @@ export class UpdateReviewDto {
    * Public URLs returned by POST /uploads/review-photo (max 4). The service
    * rejects anything outside this user's folder of the review-photos bucket.
    */
-  @IsOptional()
+  @IsOptionalNonNull()
   @IsArray()
   @ArrayMaxSize(MAX_REVIEW_PHOTOS)
   @ArrayUnique()

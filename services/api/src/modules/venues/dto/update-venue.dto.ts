@@ -1,4 +1,3 @@
-import { Type } from 'class-transformer';
 import {
   IsBoolean,
   IsIn,
@@ -13,19 +12,25 @@ import {
   Min,
   MinLength,
 } from 'class-validator';
+import { IsOptionalNonNull, ToNumber } from '../../../common/validation/body-fields';
 import { PRICE_RANGES, VENUE_TYPES } from './list-venues.dto';
 
+/**
+ * `PATCH /venues/:id` body. Omitted fields keep their value. `null` is only
+ * accepted for the nullable columns (description, phone, website), where it
+ * clears them; every other field rejects `null` with 400 (NOT NULL columns).
+ */
 export class UpdateVenueDto {
   /**
    * Optimistic lock: the `version` the editor loaded (GET /venues/:id). A
    * different current version means someone else saved first → 409.
    */
-  @Type(() => Number)
+  @ToNumber()
   @IsInt()
   @Min(1)
   version!: number;
 
-  @IsOptional()
+  @IsOptionalNonNull()
   @IsString()
   @MinLength(2)
   @MaxLength(255)
@@ -34,91 +39,91 @@ export class UpdateVenueDto {
   @IsOptional()
   @IsString()
   @MaxLength(4000)
-  description?: string;
+  description?: string | null;
 
-  @IsOptional()
+  @IsOptionalNonNull()
   @IsIn(VENUE_TYPES)
   venueType?: (typeof VENUE_TYPES)[number];
 
-  @IsOptional()
-  @Type(() => Number)
+  @IsOptionalNonNull()
+  @ToNumber()
   @IsInt()
   @Min(0)
   @Max(18)
   ageMin?: number;
 
-  @IsOptional()
-  @Type(() => Number)
+  @IsOptionalNonNull()
+  @ToNumber()
   @IsInt()
   @Min(0)
   @Max(18)
   ageMax?: number;
 
-  @IsOptional()
-  @Type(() => Number)
+  @IsOptionalNonNull()
+  @ToNumber()
   @IsNumber()
   @Min(-90)
   @Max(90)
   lat?: number;
 
-  @IsOptional()
-  @Type(() => Number)
+  @IsOptionalNonNull()
+  @ToNumber()
   @IsNumber()
   @Min(-180)
   @Max(180)
   lng?: number;
 
-  @IsOptional()
+  @IsOptionalNonNull()
   @IsString()
   @MinLength(5)
   @MaxLength(500)
   address?: string;
 
-  @IsOptional()
+  @IsOptionalNonNull()
   @IsString()
   @MinLength(2)
   @MaxLength(100)
   city?: string;
 
-  @IsOptional()
+  @IsOptionalNonNull()
   @Matches(/^[A-Z]{2}$/, { message: 'country must be an ISO 3166-1 alpha-2 code' })
   country?: string;
 
   @IsOptional()
   @IsString()
   @MaxLength(32)
-  phone?: string;
+  phone?: string | null;
 
   @IsOptional()
   @IsUrl({ require_protocol: true })
   @MaxLength(500)
-  website?: string;
+  website?: string | null;
 
-  @IsOptional()
+  @IsOptionalNonNull()
   @IsIn(PRICE_RANGES)
   priceRange?: (typeof PRICE_RANGES)[number];
 
-  @IsOptional()
+  @IsOptionalNonNull()
   @IsBoolean()
   hasParking?: boolean;
 
-  @IsOptional()
+  @IsOptionalNonNull()
   @IsBoolean()
   hasWc?: boolean;
 
-  @IsOptional()
+  @IsOptionalNonNull()
   @IsBoolean()
   hasBabyChanging?: boolean;
 
-  @IsOptional()
+  @IsOptionalNonNull()
   @IsBoolean()
   isAccessible?: boolean;
 
-  @IsOptional()
+  @IsOptionalNonNull()
   @IsBoolean()
   isIndoor?: boolean;
 
-  @IsOptional()
+  @IsOptionalNonNull()
   @IsBoolean()
   isOutdoor?: boolean;
 }
