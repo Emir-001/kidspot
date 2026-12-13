@@ -54,7 +54,7 @@ Her tablo için bir entity dosyası vardır: `services/api/src/database/entities
 | `User` | `users` | PK = Supabase auth kullanıcı id'si (uuid, üretilmez); `email` **citext** + `users_email_key` unique; `deleted_at` ile soft delete |
 | `ConsentRecord` | `consent_records` | KVKK/GDPR rıza kayıtları; kullanıcı silinince CASCADE |
 | `DeletionRequest` | `deletion_requests` | Hesap silme kuyruğu (30 gün sonra purge); bilinçli olarak FK yok (migration 013: denetim kaydı kullanıcıdan sonra da kalsın) |
-| `Venue` | `venues` | `location` = PostGIS `geography(Point, 4326)`; `search_vector` = generated (STORED) tsvector; `price_amount`/`average_rating` numeric |
+| `Venue` | `venues` | `location` = PostGIS `geography(Point, 4326)`; `search_vector` = generated (STORED) tsvector; `price_amount`/`average_rating` numeric; `version` = `@VersionColumn` (iyimser kilit, migration 015) |
 | `VenueHours` | `venue_hours` | Bileşik PK (`venue_id`, `day_of_week`) |
 | `VenuePhoto` | `venue_photos` | Mekan fotoğrafları |
 | `Review` | `reviews` | `reviews_venue_user_key`: kullanıcı başına mekan başına bir yorum; `helpful_count` sayacı |
@@ -194,17 +194,17 @@ yapılmaz. Her kullanım `// Raw SQL (allowed): <neden>` yorumuyla işaretlidir
 | `src/database/database.service.ts:24` | `SELECT 1` | Sağlık kontrolü (`/health`, `/health/ready`) DB ping |
 | `src/database/database.service.ts:37` | `pg_try_advisory_lock($1)` | PostgreSQL advisory lock; ORM karşılığı yok |
 | `src/database/database.service.ts:45` | `pg_advisory_unlock($1)` | Aynı bağlantıda kilidi bırakmak |
-| `src/modules/search/search.service.ts:9` | `search_vector @@ websearch_to_tsquery('simple', :q)` | PostgreSQL tam metin arama |
-| `src/modules/search/search.service.ts:11` | `ts_rank(...)` | Tam metin arama sıralaması |
-| `src/modules/search/search.service.ts:36` | `ST_Y/ST_X(v.location::geometry)` | PostGIS nokta → enlem/boylam |
-| `src/modules/venues/venues.service.ts:22` | `ST_SetSRID(ST_MakePoint(:lng, :lat), 4326)::geography` | PostGIS arama noktası |
-| `src/modules/venues/venues.service.ts:26` | `now() AT TIME ZONE v.timezone` | "Şu an açık mı" için her mekanın kendi saat dilimi |
-| `src/modules/venues/venues.service.ts:67` | `ST_Y/ST_X(...)` | PostGIS nokta → enlem/boylam |
-| `src/modules/venues/venues.service.ts:164` | `websearch_to_tsquery` | Tam metin arama filtresi |
-| `src/modules/venues/venues.service.ts:181` | `kidspot_slugify(v.city) = kidspot_slugify(:city)` | Arama: şehir adı normalizasyonu (DB fonksiyonu, ifade index'i var) |
-| `src/modules/venues/venues.service.ts:189` | `ST_DWithin(v.location, ..., :radius)` | PostGIS yarıçap filtresi (GIST index) |
-| `src/modules/venues/venues.service.ts:205` | `ST_Distance(...)` | PostGIS mesafe (metre) |
-| `src/modules/venues/venues.service.ts:242` | `kidspot_slugify(v.city)` | Şehir listesinde aynı slug anahtarı |
+| `src/modules/search/search.service.ts:10` | `search_vector @@ to_tsquery('simple', :q)` (kelime başına önek: `word:* & word:*`) | PostgreSQL tam metin arama |
+| `src/modules/search/search.service.ts:13` | `ts_rank(...)` | Tam metin arama sıralaması |
+| `src/modules/search/search.service.ts:42` | `ST_Y/ST_X(v.location::geometry)` | PostGIS nokta → enlem/boylam |
+| `src/modules/venues/venues.service.ts:24` | `ST_SetSRID(ST_MakePoint(:lng, :lat), 4326)::geography` | PostGIS arama noktası |
+| `src/modules/venues/venues.service.ts:28` | `now() AT TIME ZONE v.timezone` | "Şu an açık mı" için her mekanın kendi saat dilimi |
+| `src/modules/venues/venues.service.ts:69` | `ST_Y/ST_X(...)` | PostGIS nokta → enlem/boylam |
+| `src/modules/venues/venues.service.ts:168` | `to_tsquery('simple', :q)` (kelime başına önek) | Tam metin arama filtresi |
+| `src/modules/venues/venues.service.ts:186` | `kidspot_slugify(v.city) = kidspot_slugify(:city)` | Arama: şehir adı normalizasyonu (DB fonksiyonu, ifade index'i var) |
+| `src/modules/venues/venues.service.ts:194` | `ST_DWithin(v.location, ..., :radius)` | PostGIS yarıçap filtresi (GIST index) |
+| `src/modules/venues/venues.service.ts:210` | `ST_Distance(...)` | PostGIS mesafe (metre) |
+| `src/modules/venues/venues.service.ts:247` | `kidspot_slugify(v.city)` | Şehir listesinde aynı slug anahtarı |
 
 Bu ifadeler bağımsız sorgu değildir; QueryBuilder'ın `where/select` parçası olarak
 kullanılır, sorgunun geri kalanını (join, filtre, sıralama, sayfalama) ORM kurar.
@@ -214,7 +214,7 @@ kullanılır, sorgunun geri kalanını (join, filtre, sıralama, sayfalama) ORM 
 | Dosya:satır | Neden |
 |---|---|
 | `src/database/run-migrations.ts:10` | Migration çalıştırıcı: SQL dosyaları şemanın kaynağı |
-| `src/database/seed.ts:13` | Demo verisi (sabit id'li `INSERT ... ON CONFLICT`, PostGIS noktaları) |
+| `src/database/seed.ts:14` | Demo verisi (sabit id'li `INSERT ... ON CONFLICT`, PostGIS noktaları) |
 | `src/database/grant-admin.ts:29, 39, 41` | İlk admini atayan CLI |
 | `src/database/check-entities.ts:37, 43` | Şema kontrol aracı (PostgreSQL kataloğundan generated column ifadesini okur) |
 
@@ -225,7 +225,7 @@ bir bağlantı havuzu **yoktur** (eski `DatabaseService` içindeki `pg.Pool` kal
 
 ## 5. Eş zamanlı veri erişimi
 
-Aynı veriye aynı anda birden fazla istek geldiğinde tutarlılığı dört mekanizma sağlar:
+Aynı veriye aynı anda birden fazla istek geldiğinde tutarlılığı altı mekanizma sağlar:
 
 1. **Transaction**: ilgili yazmalar ya hep birlikte ya hiç uygulanır
    (`dataSource.transaction(async (manager) => ...)`; içeride hata fırlarsa ROLLBACK).
@@ -240,6 +240,13 @@ Aynı veriye aynı anda birden fazla istek geldiğinde tutarlılığı dört mek
    kayıp güncelleme (lost update) olmaz.
 5. **Advisory lock**: birden çok API instance'ı ve CLI'dan aynı anda yalnızca bir
    purge işi çalışır.
+6. **İyimser kilit (optimistic locking)**: `venues.version` (`@VersionColumn`). Düzenleyen
+   kişi yüklediği `version`'ı geri gönderir; `UPDATE ... WHERE id = :id AND version = :version`
+   0 satır etkilerse araya başka bir kayıt girmiştir → **409 `version_conflict`**. Kilit
+   tutulmaz (kullanıcı formu dakikalarca açık tutabilir), çakışma yazma anında yakalanır.
+
+Ayrıca puan ortalaması (`venues.average_rating/review_count`) bir veritabanı trigger'ında
+hesaplanır; orada da pesimistik kilit kullanılır (migration 014, aşağıdaki ilk senaryo).
 
 ### Eski SQL → yeni ORM karşılığı
 
@@ -256,6 +263,42 @@ Aynı veriye aynı anda birden fazla istek geldiğinde tutarlılığı dört mek
 | Admin kararları (`admin.service.ts:341, 467, 620`) | `BEGIN; UPDATE ...; INSERT moderation_actions; COMMIT` | `dataSource.transaction` içinde `manager.update` + `manager.insert(ModerationAction, ...)` |
 
 ### "İki kullanıcı aynı anda ... yaparsa ne olur?"
+
+**İki ebeveyn aynı mekana aynı anda yorum yazarsa** (puan ortalaması, migration 014)
+Her yorum INSERT'i (veya bir yorumun `published` yapılması) `reviews_rating_trigger` →
+`refresh_venue_rating(venue_id)` fonksiyonunu çalıştırır; fonksiyon mekanın
+`review_count` ve `average_rating` değerini yayınlanmış yorumlardan yeniden hesaplar.
+*Sorun (004'teki hali):* READ COMMITTED'da iki transaction aynı anda yorum eklerse her
+biri toplamı, diğerinin henüz commit edilmemiş yorumunu **görmeden** hesaplar. İkinci
+`UPDATE venues` ilkinin satır kilidini bekler, sonra kendi eski (stale) değerini yazar:
+son yazan kazanır, bir yorum sayımdan düşer (kayıp güncelleme).
+*Çözüm (014):* fonksiyon önce mekan satırını kilitler
+(`PERFORM 1 FROM venues WHERE id = p_venue_id FOR NO KEY UPDATE`), sonra hesaplar.
+İkinci transaction kilidi bekler; kilit verildiğinde plpgsql'de READ COMMITTED altında
+**her yeni ifade yeni bir snapshot** aldığı için sonraki `UPDATE`, ilk transaction'ın
+commit edilmiş yorumunu görür. `FOR UPDATE` değil `FOR NO KEY UPDATE`: yorum INSERT'i
+yabancı anahtar kontrolü yüzünden mekan satırında zaten `FOR KEY SHARE` tutar; `FOR UPDATE`
+bununla çakışır ve iki eş zamanlı yorum birbirini kilitler (deadlock). `FOR NO KEY UPDATE`
+yalnızca kendisiyle çakışır ve `UPDATE`'in zaten aldığı kilittir.
+(Doğrulandı: `node services/api/scripts/race-rating.mjs 20 20`, 20 paralel bağlantı aynı
+mekana aynı anda yorum ekler / 20 bekleyen yorumu aynı anda yayınlar, 20 tur: 004 ile
+**0/20** tur doğru, ör. `stored count=1 | true count=20`; 014 ile **20/20** doğru. `FOR UPDATE`
+denemesi `deadlock detected` verdi.)
+
+**Mekan sahibi ve admin aynı mekanı aynı anda düzenlerse** (`PATCH /venues/:id`, migration 015)
+İkisi de formu `GET /venues/:id` ile açar ve aynı `version`'ı (ör. 3) alır. İkisi de
+`version: 3` ile kaydeder. Her istek tek bir koşullu `UPDATE` çalıştırır
+(`venues.service.ts:482-498`):
+`UPDATE venues SET ..., version = version + 1 WHERE id = :id AND version = 3`.
+İlki satırı kilitleyip `version`'ı 4 yapar. İkincisi satır kilidini bekler; READ COMMITTED
+altında PostgreSQL satırın güncel halinde `WHERE` koşulunu yeniden değerlendirir,
+`version = 4` olduğu için **0 satır** eşleşir ve API `409 version_conflict` döner. Kaybeden
+taraf sayfayı yenileyip değişikliğini tekrar uygular; kimsenin düzenlemesi sessizce
+ezilmez. `version` gönderilmeyen istek `400` alır. Admin onayı gibi diğer TypeORM
+güncellemeleri de `version`'ı artırır; puan trigger'ı (SQL) artırmaz, yani yorum gelmesi
+düzenleme çakışması sayılmaz.
+(Doğrulandı: canlı API'ye aynı `version` ile eş zamanlı iki `PATCH`, 20 turun 20'sinde bir
+`200` + bir `409 version_conflict`; `version` başarılı her kayıtta tam 1 arttı.)
 
 **İki admin aynı şikayeti aynı anda çözerse** (`resolveReport`)
 İlk transaction şikayet satırını `FOR UPDATE` ile kilitler. İkincisi aynı satırı
@@ -313,5 +356,6 @@ güncellemesi birlikte), yarıda kalan bir iş bir sonraki çalışmada tekrar d
 - Eski (ham SQL) ve yeni (TypeORM) API aynı veritabanına bağlanıp 242 GET isteği
   karşılaştırıldı: yanıtlar alan adı, `null`, sayı/string tipleri dahil birebir aynı.
 - `scripts/e2e-auth-review.mjs` ve `scripts/e2e-moderation.mjs` uçtan uca senaryoları.
+- `scripts/race-rating.mjs`: puan ortalaması yarışı (N paralel bağlantı, migration 014 öncesi/sonrası).
 - Birim testleri `test/orm-mock.ts` ile DataSource/Repository/QueryBuilder'ı taklit eder;
   kilit (`setLock`), `orIgnore`, `returning`, atomik artış ifadeleri test edilir.
