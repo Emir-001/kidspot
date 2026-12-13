@@ -247,14 +247,30 @@ export function createOrm(handler: OrmHandler = () => undefined) {
   }
 
   const txManager = manager(true);
+  /** QueryRunners handed out by `dataSource.createQueryRunner()`, in creation order. */
+  const queryRunners: Array<{ query: jest.Mock; release: jest.Mock }> = [];
   const dataSource = {
     ...manager(false),
     manager: manager(false),
     transaction: jest.fn(async (fn: (m: unknown) => Promise<unknown>) => fn(txManager)),
+    createQueryRunner: jest.fn(() => {
+      const runner = {
+        query: jest.fn((sql: string, parameters: unknown[] = []) =>
+          dispatch({ op: 'query', chain: [], args: [sql, parameters], text: sql, params: {}, kind: 'select', inTransaction: false }),
+        ),
+        release: jest.fn(() =>
+          dispatch({ op: 'release', chain: [], args: [], text: '', params: {}, kind: 'select', inTransaction: false }),
+        ),
+      };
+      queryRunners.push(runner);
+      return runner;
+    }),
   };
 
   return {
     calls,
+    /** Every QueryRunner created so far (`query` and `release` are jest mocks). */
+    queryRunners,
     dataSource: dataSource as never,
     /** Repository as injected with `@InjectRepository(Entity)`. */
     repo: (entityClass: EntityClass) => repository(entityClass) as never,
