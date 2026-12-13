@@ -4,12 +4,14 @@ import { Repository } from 'typeorm';
 import { Venue } from '../../database/entities';
 import { selectAs } from '../../database/select-as';
 import type { SearchDto } from './dto/search.dto';
+import { toPrefixTsquery } from './prefix-tsquery';
 
-/** websearch_to_tsquery over the generated `search_vector` column. */
-// Raw SQL (allowed): PostgreSQL full-text search expression (bound :q parameter).
-const MATCHES_QUERY = "v.searchVector @@ websearch_to_tsquery('simple', :q)";
-// Raw SQL (allowed): PostgreSQL full-text ranking (bound :q parameter).
-const RANK = "ts_rank(v.searchVector, websearch_to_tsquery('simple', :q))";
+/** Per-word prefix tsquery (`word:* & word:*`) over the generated `search_vector` column. */
+// Raw SQL (allowed): PostgreSQL full-text search expression; :q is the sanitised
+// output of toPrefixTsquery, bound as a parameter.
+const MATCHES_QUERY = "v.searchVector @@ to_tsquery('simple', :q)";
+// Raw SQL (allowed): PostgreSQL full-text ranking (same bound :q).
+const RANK = "ts_rank(v.searchVector, to_tsquery('simple', :q))";
 
 @Injectable()
 export class SearchService {
@@ -21,6 +23,10 @@ export class SearchService {
    * outgrows a single city — the controller contract stays identical.
    */
   async search(dto: SearchDto) {
+    const tsquery = toPrefixTsquery(dto.q);
+    // No letters/digits left (e.g. "!!"): nothing can match, skip the query.
+    if (!tsquery) return { query: dto.q, items: [] };
+
     const qb = selectAs(this.venues.createQueryBuilder('v'), {
       id: 'v.id',
       slug: 'v.slug',
@@ -39,7 +45,7 @@ export class SearchService {
       rank: RANK,
     })
       .where('v.status = :status', { status: 'published' })
-      .andWhere(MATCHES_QUERY, { q: dto.q });
+      .andWhere(MATCHES_QUERY, { q: tsquery });
 
     if (dto.city) {
       qb.andWhere('v.city ILIKE :city', { city: dto.city });

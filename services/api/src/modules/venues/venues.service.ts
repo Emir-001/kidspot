@@ -10,6 +10,7 @@ import type { QueryDeepPartialEntity } from 'typeorm/query-builder/QueryPartialE
 import type { AuthenticatedUser } from '../../common/types/authenticated-user';
 import { Review, User, Venue, VenueHours, VenuePhoto } from '../../database/entities';
 import { selectAs } from '../../database/select-as';
+import { toPrefixTsquery } from '../search/prefix-tsquery';
 import { UsersService } from '../users/users.service';
 import type { CreateVenueDto } from './dto/create-venue.dto';
 import type { ListVenuesDto } from './dto/list-venues.dto';
@@ -160,9 +161,12 @@ export class VenuesService {
   private applyListFilters(qb: SelectQueryBuilder<Venue>, dto: ListVenuesDto): SelectQueryBuilder<Venue> {
     qb.where('v.status = :status', { status: 'published' });
 
-    if (dto.q) {
-      // Raw SQL (allowed): PostgreSQL full-text search (bound :q parameter).
-      qb.andWhere("v.searchVector @@ websearch_to_tsquery('simple', :q)", { q: dto.q });
+    // Input with no letters/digits (e.g. "!!") is treated like an absent q.
+    const tsquery = dto.q ? toPrefixTsquery(dto.q) : null;
+    if (tsquery) {
+      // Raw SQL (allowed): PostgreSQL full-text prefix search; :q is the sanitised
+      // `word:* & word:*` string from toPrefixTsquery, bound as a parameter.
+      qb.andWhere("v.searchVector @@ to_tsquery('simple', :q)", { q: tsquery });
     }
     if (dto.age !== undefined) {
       qb.andWhere('v.ageMin <= :age AND v.ageMax >= :age', { age: dto.age });

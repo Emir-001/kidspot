@@ -317,6 +317,30 @@ describe('VenuesService.list', () => {
     expect(params).toEqual({ status: 'published' });
   });
 
+  it('q her kelimeyi önek terimi yapan temizlenmiş tsquery olarak bağlanır (liste ve sayım)', async () => {
+    const { service, orm } = setup();
+    const dto = await parseListQuery({ q: "müze & KAŞİF'):*" });
+
+    await service.list(dto);
+
+    for (const call of [countCall(orm), listCall(orm)]) {
+      expect(call.text).toContain("v.searchVector @@ to_tsquery('simple', :q)");
+      expect(call.text).not.toContain('websearch_to_tsquery');
+      expect(call.params.q).toBe('müze:* & KAŞİF:*');
+    }
+  });
+
+  it('harf/rakam içermeyen q verilmemiş gibi davranır (arama koşulu eklenmez)', async () => {
+    const { service, orm } = setup();
+    const dto = await parseListQuery({ q: '!! <-> ()' });
+
+    await service.list(dto);
+
+    const { text, params } = countCall(orm);
+    expect(text).not.toContain('searchVector');
+    expect(params).toEqual({ status: 'published' });
+  });
+
   it('openNow=false query parametresi açık-şimdi filtresi uygulamaz', async () => {
     const { service, orm } = setup();
     const dto = await parseListQuery({ openNow: 'false' });
