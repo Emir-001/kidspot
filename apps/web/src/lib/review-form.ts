@@ -7,7 +7,8 @@ import { MIN_REVIEW_COMMENT_LENGTH } from '@kidspot/shared-types';
 import type { ReviewBody } from './account-api';
 
 export const MIN_COMMENT_LENGTH = MIN_REVIEW_COMMENT_LENGTH;
-export const MAX_COMMENT_LENGTH = 2000;
+/** Same cap as the API (`@MaxLength(4000)` in the review DTOs) and the DB `CHECK (char_length(comment) <= 4000)`. */
+export const MAX_COMMENT_LENGTH = 4000;
 export const MAX_REVIEW_PHOTOS = 4;
 export const MAX_PHOTO_BYTES = 5 * 1024 * 1024;
 export const ACCEPTED_PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;

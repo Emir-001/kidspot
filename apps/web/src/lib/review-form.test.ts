@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { getDictionary } from '@/i18n';
 import {
   buildReviewBody,
   checkPhotoFile,
+  MAX_COMMENT_LENGTH,
   MAX_PHOTO_BYTES,
   selectPhotos,
   validateReview,
@@ -31,7 +33,23 @@ describe('validateReview', () => {
     expect(validateReview({ ...VALID, comment: 'Kısa bir yorum.' }, TODAY).comment).toBe('commentTooShort');
     expect(validateReview({ ...VALID, comment: `  ${'a'.repeat(19)}  ` }, TODAY).comment).toBe('commentTooShort');
     expect(validateReview({ ...VALID, comment: 'a'.repeat(20) }, TODAY).comment).toBeUndefined();
-    expect(validateReview({ ...VALID, comment: 'a'.repeat(2001) }, TODAY).comment).toBe('commentTooLong');
+  });
+
+  it('caps the comment at the API limit (4000 characters, trimmed)', () => {
+    expect(MAX_COMMENT_LENGTH).toBe(4000);
+    expect(validateReview({ ...VALID, comment: 'a'.repeat(4000) }, TODAY).comment).toBeUndefined();
+    expect(validateReview({ ...VALID, comment: ` ${'a'.repeat(4000)} ` }, TODAY).comment).toBeUndefined();
+    expect(validateReview({ ...VALID, comment: 'a'.repeat(4001) }, TODAY).comment).toBe('commentTooLong');
+  });
+
+  it('shows the same limit in the counter and the error message', () => {
+    const tr = getDictionary('tr').reviewForm;
+    const en = getDictionary('en').reviewForm;
+    expect(tr.commentCount(12, 20, MAX_COMMENT_LENGTH)).toBe('12 / 4000 karakter · en az 20');
+    expect(tr.commentCount(120, 20, MAX_COMMENT_LENGTH)).toBe('120 / 4000 karakter');
+    expect(en.commentCount(120, 20, MAX_COMMENT_LENGTH)).toBe('120 / 4000 characters');
+    expect(tr.errors.commentTooLong).toContain('4000');
+    expect(en.errors.commentTooLong).toContain('4000');
   });
 
   it('accepts no visit date but rejects future or malformed ones', () => {

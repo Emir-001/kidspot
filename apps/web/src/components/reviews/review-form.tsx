@@ -236,7 +236,7 @@ export function ReviewForm({ locale, venueId, existing, onSubmitted, onConflict,
             id={fid('comment-count')}
             className={`tabular-nums ${commentLength > 0 && commentLength < MIN_COMMENT_LENGTH ? 'font-medium text-accent-strong' : ''}`}
           >
-            {f.commentCount(commentLength, MIN_COMMENT_LENGTH)}
+            {f.commentCount(commentLength, MIN_COMMENT_LENGTH, MAX_COMMENT_LENGTH)}
           </p>
         </div>
         {errors.comment && <FieldError id={fid('comment-error')}>{f.errors[errors.comment]}</FieldError>}

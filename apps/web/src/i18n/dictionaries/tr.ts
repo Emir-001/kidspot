@@ -414,6 +414,7 @@ export const tr = {
     backToSignIn: 'Girişe dön',
     resetTitle: 'Yeni şifre belirleyin',
     resetLead: 'Hesabınız için yeni bir şifre seçin.',
+    currentPasswordLabel: 'Mevcut şifre',
     newPasswordLabel: 'Yeni şifre',
     confirmPasswordLabel: 'Yeni şifre (tekrar)',
     resetSubmit: 'Şifreyi güncelle',
@@ -452,6 +453,8 @@ export const tr = {
       passwordMismatch: 'Şifreler eşleşmiyor.',
       confirmRequired: 'Yeni şifrenizi tekrar yazın.',
       samePassword: 'Yeni şifre eskisiyle aynı olamaz.',
+      currentPasswordRequired: 'Mevcut şifrenizi yazın.',
+      currentPasswordWrong: 'Mevcut şifreniz hatalı.',
       oauthFailed: 'Bu hesapla giriş başlatılamadı. Lütfen tekrar deneyin ya da e-posta ile giriş yapın.',
     },
   },
@@ -489,7 +492,11 @@ export const tr = {
     deleting: 'Siliniyor…',
     cancel: 'Vazgeç',
     passwordTitle: 'Şifreyi değiştir',
-    passwordBody: 'Yeni şifrenizi iki kez yazın. Güvenliğiniz için diğer cihazlardaki oturumlar kapatılır.',
+    passwordBody:
+      'Mevcut şifrenizi, ardından yeni şifrenizi iki kez yazın. Güvenliğiniz için diğer cihazlardaki oturumlar kapatılır.',
+    passwordOauthNote:
+      'Bu hesaba Google veya Apple ile giriş yapıyorsunuz ve henüz bir KidSpot şifreniz yok. Burada şifre belirlerseniz e-posta adresinizle de giriş yapabilirsiniz.',
+    passwordAccountError: 'Şifre ayarları yüklenemedi.',
     passwordButton: 'Şifreyi değiştir',
     passwordChanged: 'Şifreniz güncellendi.',
     deletedTitle: 'Hesabınız silindi',
@@ -507,7 +514,8 @@ export const tr = {
     clear: 'Temizle',
     comment: 'Yorumunuz',
     commentHint: 'Diğer ebeveynler için anlatın: temizlik, çocuğunuzun yaşına uygunluk, kalabalık, personel…',
-    commentCount: (n: number, min: number) => (n < min ? `${n} karakter · en az ${min}` : `${n} karakter`),
+    commentCount: (n: number, min: number, max: number) =>
+      n < min ? `${n} / ${max} karakter · en az ${min}` : `${n} / ${max} karakter`,
     visitDate: 'Ziyaret tarihi (isteğe bağlı)',
     photos: 'Fotoğraflar (isteğe bağlı, en fazla 4)',
     photosHint:
@@ -563,7 +571,7 @@ export const tr = {
       ratingRequired: 'Genel puan için 1–5 arası yıldız seçin.',
       commentRequired: 'Yorumunuzu yazın.',
       commentTooShort: 'Yorumunuz en az 20 karakter olmalı.',
-      commentTooLong: 'Yorumunuz en fazla 2000 karakter olabilir.',
+      commentTooLong: 'Yorumunuz en fazla 4000 karakter olabilir.',
       visitDateInvalid: 'Geçerli bir tarih seçin.',
       visitDateFuture: 'Ziyaret tarihi ileri bir tarih olamaz.',
       photoType: 'Yalnızca JPEG, PNG veya WebP fotoğraf ekleyebilirsiniz.',
