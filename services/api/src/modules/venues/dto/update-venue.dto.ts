@@ -16,6 +16,15 @@ import {
 import { PRICE_RANGES, VENUE_TYPES } from './list-venues.dto';
 
 export class UpdateVenueDto {
+  /**
+   * Optimistic lock: the `version` the editor loaded (GET /venues/:id). A
+   * different current version means someone else saved first → 409.
+   */
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  version!: number;
+
   @IsOptional()
   @IsString()
   @MinLength(2)

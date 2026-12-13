@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -286,6 +287,7 @@ export class VenuesService {
       has_wc: 'v.hasWc',
       has_baby_changing: 'v.hasBabyChanging',
       is_accessible: 'v.isAccessible',
+      version: 'v.version',
       is_open_now: isOpenNow(qb),
     })
       .where(isUuid ? 'v.id = :key' : 'v.slug = :key', { key: lookupKey })
@@ -391,6 +393,8 @@ export class VenuesService {
             safety: toNumber(ratings.safety),
           }
         : null,
+      // Optimistic-locking counter: send it back unchanged in PATCH /venues/:id.
+      version: row.version,
     };
   }
 
@@ -475,8 +479,21 @@ export class VenuesService {
       Object.entries(fields).filter(([, value]) => value !== undefined),
     ) as QueryDeepPartialEntity<Venue>;
 
-    if (Object.keys(changes).length > 0) {
-      await this.venues().update({ id }, changes);
+    // Optimistic lock: write only if nobody saved since the client loaded `version`
+    // (compare-and-set in one UPDATE, so two concurrent edits cannot both win).
+    // Runs even without field changes, so a stale client always learns about the conflict.
+    const result = await this.venues()
+      .createQueryBuilder()
+      .update(Venue)
+      .set({ ...changes, version: () => 'version + 1' })
+      .where('id = :id AND version = :version', { id, version: dto.version })
+      .execute();
+    if (!result.affected) {
+      throw new ConflictException({
+        message: 'This venue was changed by someone else. Reload it and apply your edit again.',
+        error: 'Conflict',
+        code: 'version_conflict',
+      });
     }
 
     return this.getByIdOrSlug(id, user);

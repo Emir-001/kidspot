@@ -105,6 +105,8 @@ export interface VenueDetail extends VenueSummary {
   status: VenueStatus;
   /** Category averages over published reviews; null when there are none. */
   categoryRatings: VenueCategoryRatings | null;
+  /** Optimistic-locking counter; send it back in `PATCH /venues/:id` (stale -> 409 `version_conflict`). */
+  version: number;
 }
 
 /**

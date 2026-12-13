@@ -9,6 +9,7 @@ import {
   PrimaryGeneratedColumn,
   type Point,
   type Relation,
+  VersionColumn,
 } from 'typeorm';
 import type { Review } from './review.entity';
 import type { User } from './user.entity';
@@ -25,7 +26,7 @@ export const VENUE_SEARCH_VECTOR_EXPRESSION =
   "to_tsvector('simple'::regconfig, (((((((COALESCE(name, ''::character varying))::text || ' '::text) || COALESCE(description, ''::text)) || ' '::text) || (COALESCE(city, ''::character varying))::text) || ' '::text) || COALESCE(address, ''::text)))";
 
 /**
- * `venues` (migrations 003, 005, 007). `slug` is filled by the
+ * `venues` (migrations 003, 005, 007, 015). `slug` is filled by the
  * `venues_slug_trigger` on insert, `average_rating`/`review_count` by
  * `reviews_rating_trigger`, `updated_at` by `venues_touch_trigger`.
  */
@@ -162,6 +163,14 @@ export class Venue {
 
   @Column({ type: 'varchar', length: 100, nullable: true })
   district!: string | null;
+
+  /**
+   * Optimistic-locking counter (migration 015). PATCH /venues/:id updates only
+   * when the client's version matches and increments it; TypeORM update
+   * builders on Venue also bump it, the rating trigger (SQL) does not.
+   */
+  @VersionColumn({ type: 'integer', default: 1 })
+  version!: number;
 
   @OneToMany('Review', (review: Review) => review.venue)
   reviews?: Relation<Review>[];
