@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, ders-projesi]
   pull_request:
 
 concurrency:
