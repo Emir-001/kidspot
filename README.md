@@ -76,6 +76,24 @@ Reverting `006_waitlist` drops every collected waitlist signup; reverting
 CORS allows the origins in `CORS_ORIGINS`; the example file includes
 `http://localhost:3001` (the web dev server).
 
+### Local demo accounts
+
+With the local Supabase stack running (`npx supabase start`) and
+`SUPABASE_URL` / `SUPABASE_SERVICE_ROLE_KEY` set in `services/api/.env`,
+`npm run db:seed` also creates confirmed Supabase auth users for two seeded
+profiles (same id as the `users` row), so they can sign in on the web app:
+
+| Role | Email | Password |
+|---|---|---|
+| Parent | `elif@kidspot.dev` | `KidSpotParent1` |
+| Admin | `admin@kidspot.dev` | `KidSpotAdmin1` |
+
+These are **local test values only**. The seed creates them only together with
+the demo users (`SEED_DEMO_USERS`, on by default for a local database) and only
+against a local Supabase URL unless `--allow-remote` is passed. Re-running the
+seed resets these two passwords to the values above. The other seeded
+profiles (owner, other parents) have no auth user and cannot sign in.
+
 ### 3. Mobile
 
 ```bash
@@ -101,7 +119,7 @@ flutter run --dart-define=API_BASE_URL=http://10.0.2.2:3000/api/v1
 | GET | `/venues` | — | List + filter (`lat`, `lng`, `radiusMeters`, `age`, `ageFrom`, `ageTo`, `sort`, `venueType`, `openNow`, `priceRange`, `q`, `city`=slug, `page`, `limit`) — see below |
 | GET | `/venues/:idOrSlug` | — | Detail + hours + photos + `categoryRatings`, by UUID or slug (e.g. `pati-park-kafe-istanbul`) |
 | POST | `/venues` | ✅ | Submit a venue (lands as `pending`) |
-| PATCH | `/venues/:id` | ✅ | Owner/admin edits (location changes blocked) |
+| PATCH | `/venues/:id` | ✅ | Owner/admin edits (location changes blocked); body must carry the `version` from `GET /venues/:id`, a stale one → `409 version_conflict` |
 | GET | `/venues/:id/reviews` | — | Paginated published reviews |
 | POST | `/venues/:id/reviews` | ✅ | Onboarded users only; one per venue (409 `review_exists`); `status` = `published` or `pending` (auto-moderation); ≤ 4 photos from `/uploads/review-photo`; 10/min per IP |
 | PATCH | `/reviews/:id` | ✅ | Author edits; status re-moderated; 10/min per IP |

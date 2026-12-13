@@ -1,5 +1,6 @@
 /**
- * Idempotent demo seed: one venue-owner account, a handful of demo parents,
+ * Idempotent demo seed: one venue-owner account, one admin, a handful of demo parents
+ * (one parent and the admin can sign in: matching Supabase auth users, see DEMO_LOGINS),
  * 43 fictional venues across İstanbul, Ankara, İzmir, London and Berlin,
  * opening hours and reviews. Run after `npm run db:migrate`.
  *
@@ -13,14 +14,16 @@
  * Raw SQL (allowed): seed script (fixed-id INSERT ... ON CONFLICT and PostGIS
  * points); it uses a plain `pg` client and is not part of the running API.
  */
+import { createClient } from '@supabase/supabase-js';
 import { config as loadEnv } from 'dotenv';
 import { Client } from 'pg';
-import { assertSeedAllowed, demoUsersEnabled } from './seed-guard';
+import { assertSeedAllowed, demoAuthTarget, demoUsersEnabled } from './seed-guard';
 import { databaseSslConfig } from './ssl';
 
 loadEnv();
 
 const OWNER_ID = '00000000-0000-4000-8000-000000000001';
+const ADMIN_ID = '00000000-0000-4000-8000-000000000002';
 
 /** Deterministic UUIDs so the seed stays idempotent. */
 const seedId = (n: number): string => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
@@ -584,6 +587,50 @@ const PARENTS = [
   { id: seedId(15), email: 'lukas@kidspot.dev', name: 'Lukas M.', locale: 'de' },
 ];
 
+/**
+ * Demo accounts that can actually sign in: a Supabase auth user (confirmed,
+ * password below) is created with the SAME id as the `users` row. LOCAL TEST
+ * VALUES ONLY (documented in README "Local demo accounts"); they meet the
+ * password policy (8+ chars, upper, lower, digit).
+ */
+const DEMO_LOGINS = [
+  { id: PARENTS[0].id, email: PARENTS[0].email, password: 'KidSpotParent1' },
+  { id: ADMIN_ID, email: 'admin@kidspot.dev', password: 'KidSpotAdmin1' },
+];
+
+/**
+ * Creates (or resets) the DEMO_LOGINS auth users through the Supabase admin
+ * API. Idempotent: an existing user with the id gets the documented email /
+ * password again and stays confirmed. Skipped with a warning when Supabase is
+ * not configured or not local (see demoAuthTarget).
+ */
+async function seedDemoAuthUsers(argv: string[]): Promise<void> {
+  const target = demoAuthTarget(process.env, argv);
+  if (!target.ok) {
+    console.warn(`Demo sign-in accounts skipped: ${target.reason}.`);
+    return;
+  }
+  const supabase = createClient(target.url, target.serviceRoleKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+
+  for (const login of DEMO_LOGINS) {
+    const attributes = { email: login.email, password: login.password, email_confirm: true };
+    const existing = await supabase.auth.admin.getUserById(login.id);
+    if (existing.error && existing.error.status !== 404) {
+      throw new Error(`Supabase lookup of ${login.email} failed: ${existing.error.message}`);
+    }
+    const { error } = existing.data.user
+      ? await supabase.auth.admin.updateUserById(login.id, attributes)
+      : await supabase.auth.admin.createUser({ id: login.id, ...attributes });
+    if (error) {
+      // e.g. the email is already registered to an auth user with a different id.
+      throw new Error(`Could not create/update Supabase auth user ${login.email}: ${error.message}`);
+    }
+  }
+  console.log(`Demo sign-in accounts ready: ${DEMO_LOGINS.map((l) => l.email).join(', ')}.`);
+}
+
 interface SeedReview {
   venue: number;
   parent: number; // index into PARENTS
@@ -675,6 +722,13 @@ async function main(): Promise<void> {
          VALUES ($1, $2, $3, 'venue_owner', 'tr', TRUE)
          ON CONFLICT (id) DO NOTHING`,
         [OWNER_ID, 'owner@kidspot.dev', 'Demo Venue Owner'],
+      );
+
+      await client.query(
+        `INSERT INTO users (id, email, display_name, role, locale, age_verified)
+         VALUES ($1, $2, $3, 'admin', 'tr', TRUE)
+         ON CONFLICT (id) DO NOTHING`,
+        [ADMIN_ID, 'admin@kidspot.dev', 'Demo Admin'],
       );
 
       for (const parent of PARENTS) {
@@ -788,6 +842,11 @@ async function main(): Promise<void> {
     throw error;
   } finally {
     await client.end();
+  }
+
+  // After the commit: the auth users point at existing `users` rows (same id).
+  if (withDemoUsers) {
+    await seedDemoAuthUsers(process.argv.slice(2));
   }
 }
 

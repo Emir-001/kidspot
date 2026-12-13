@@ -49,3 +49,32 @@ export function demoUsersEnabled(env: Env, remote: boolean): boolean {
   if (env.SEED_DEMO_USERS === 'false') return false;
   return !remote;
 }
+
+export type DemoAuthTarget =
+  | { ok: true; url: string; serviceRoleKey: string }
+  | { ok: false; reason: string };
+
+/**
+ * Where the demo sign-in accounts (Supabase auth users with published test
+ * passwords) may be created: SUPABASE_URL + SUPABASE_SERVICE_ROLE_KEY must be
+ * set, and SUPABASE_URL must be local unless `--allow-remote` is passed (the
+ * database check alone is not enough: a local DB can sit next to a hosted
+ * Supabase project).
+ */
+export function demoAuthTarget(env: Env, argv: string[]): DemoAuthTarget {
+  const url = env.SUPABASE_URL?.replace(/\/$/, '');
+  const serviceRoleKey = env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !serviceRoleKey) {
+    return { ok: false, reason: 'SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY not set' };
+  }
+  let host: string;
+  try {
+    host = new URL(url).hostname.toLowerCase();
+  } catch {
+    return { ok: false, reason: 'SUPABASE_URL is not a valid URL' };
+  }
+  if (!LOCAL_HOSTS.has(host) && !argv.includes('--allow-remote')) {
+    return { ok: false, reason: `Supabase host "${host}" is not local (pass --allow-remote to override)` };
+  }
+  return { ok: true, url, serviceRoleKey };
+}
