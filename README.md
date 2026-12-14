@@ -24,7 +24,7 @@ helpful-vote 404 were added and exercised the same way on 2026-11-12.
 
 | Area | Status |
 |---|---|
-| Database schema + migrations 001–007, each reverted and re-applied | ✅ |
+| Database schema + migrations 001–015, each reverted and re-applied (CI `api-db` job) | ✅ |
 | Demo seed: 43 venues in İstanbul, Ankara, İzmir, London, Berlin (with districts) + 25 reviews | ✅ |
 | Venue list: geo radius + distance sort, age / age range, type, price, city, open-now (per-venue timezone) filters | ✅ |
 | Venue detail by UUID **or slug**, with hours, photos, district and category ratings | ✅ |
@@ -34,13 +34,16 @@ helpful-vote 404 were added and exercised the same way on 2026-11-12.
 | Full-text search (Postgres FTS, Meilisearch-compatible contract) | ✅ |
 | Reviews: create / list / delete / helpful / report, rating aggregates via trigger | ✅ |
 | Auth guard: dev bypass (`x-dev-user-id`) | ✅ |
-| Auth guard: Supabase JWT verification | ⚠️ code only — no Supabase project configured |
+| Auth guard: Supabase JWT verification (HS256 or JWKS by `alg`, `aud` + `iss` checked) | ✅ against the local Supabase stack — `services/api/scripts/e2e-auth-review.mjs`, `e2e-moderation.mjs`, `e2e-concurrency.mjs` |
 | Profile, `/auth/sync`, GDPR export, soft-delete request | ✅ |
 | Flutter: theme, API client, venue list + search | ✅ |
 | Flutter: map view, Supabase login, onboarding, push | ⬜ next |
 | Redis-backed rate limiting (multi-instance), Meilisearch indexer, S3/R2 uploads | ⬜ next (containers start, the API does not use them yet) |
 | Venue photos in the seed | ⬜ none — `photoUrl` is `null` for every seeded venue |
-| API unit tests (jest + ts-jest, incl. an HTTP-level 429 test) | ✅ 12 suites, 136 tests |
+| API unit tests (jest + ts-jest, incl. an HTTP-level 429 test) | ✅ 40 suites, 435 tests — `npm test --workspace @kidspot/api` |
+| Web unit tests (vitest + Testing Library) | ✅ 27 files, 320 tests — `npm test --workspace @kidspot/web` |
+| Concurrency: 5 race scenarios × 5 iterations, rating race 20 × 20 (local stack) | ✅ `services/api/scripts/e2e-concurrency.mjs`, `race-rating.mjs` |
+| Body validation: explicit `null` on NOT NULL fields and non-numeric number input → 400 (local stack, 11 checks) | ✅ `services/api/scripts/e2e-validation.mjs` |
 | Real Supabase sign-in, 18+ onboarding, reviews + photo upload (local stack) | ✅ `services/api/scripts/e2e-auth-review.mjs` |
 
 ## Quick start
@@ -482,7 +485,8 @@ flutter test
 ```
 
 Status on this machine (2026-11-12): the four npm commands above pass
-(`jest`: 12 suites, 136 tests). The Flutter
+(at that time `jest`: 12 suites, 136 tests; on 2026-12-14: 40 suites, 435 tests — run
+`npm test --workspace @kidspot/api` for the current count). The Flutter
 platform folders (`android/`, `ios/`) were generated with `flutter create` and
 are committed as scaffolding.
 
