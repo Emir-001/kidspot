@@ -41,6 +41,54 @@ describe('throttlerOptions', () => {
       false,
     );
   });
+
+  describe('INTERNAL_API_KEY başlığı', () => {
+    const key = 'k'.repeat(40);
+    const contextFor = (headers: Record<string, string | string[] | undefined>, ip = '203.0.113.9') =>
+      ({ switchToHttp: () => ({ getRequest: () => ({ ip, headers }) }) }) as never;
+
+    it('doğru anahtarla gelen isteği atlar', () => {
+      const { skipIf } = throttlerOptions({ INTERNAL_API_KEY: key });
+      expect(skipIf?.(contextFor({ 'x-internal-api-key': key }))).toBe(true);
+    });
+
+    it('aynı uzunlukta yanlış anahtarı atlamaz', () => {
+      const { skipIf } = throttlerOptions({ INTERNAL_API_KEY: key });
+      expect(skipIf?.(contextFor({ 'x-internal-api-key': 'x'.repeat(40) }))).toBe(false);
+    });
+
+    it('farklı uzunluktaki anahtarı hata vermeden atlamaz', () => {
+      const { skipIf } = throttlerOptions({ INTERNAL_API_KEY: key });
+      expect(skipIf?.(contextFor({ 'x-internal-api-key': key.slice(0, 39) }))).toBe(false);
+      expect(skipIf?.(contextFor({ 'x-internal-api-key': `${key}k` }))).toBe(false);
+      expect(skipIf?.(contextFor({ 'x-internal-api-key': '' }))).toBe(false);
+      expect(skipIf?.(contextFor({ 'x-internal-api-key': [key, key] }))).toBe(false);
+    });
+
+    it('başlık yoksa atlamaz', () => {
+      const { skipIf } = throttlerOptions({ INTERNAL_API_KEY: key });
+      expect(skipIf?.(contextFor({}))).toBe(false);
+    });
+
+    it('env boş, tanımsız veya 32 karakterden kısaysa başlık hiçbir zaman atlatmaz', () => {
+      expect(throttlerOptions({}).skipIf?.(contextFor({ 'x-internal-api-key': '' }))).toBe(false);
+      expect(throttlerOptions({}).skipIf?.(contextFor({ 'x-internal-api-key': 'undefined' }))).toBe(false);
+      expect(
+        throttlerOptions({ INTERNAL_API_KEY: '' }).skipIf?.(contextFor({ 'x-internal-api-key': '' })),
+      ).toBe(false);
+      const short = 's'.repeat(31);
+      expect(
+        throttlerOptions({ INTERNAL_API_KEY: short }).skipIf?.(contextFor({ 'x-internal-api-key': short })),
+      ).toBe(false);
+    });
+
+    it('anahtar ayarlıyken IP listesi ile atlama çalışmaya devam eder', () => {
+      const { skipIf } = throttlerOptions({ INTERNAL_API_KEY: key, RATE_LIMIT_SKIP_IPS: '10.0.0.5' });
+      expect(skipIf?.(contextFor({}, '10.0.0.5'))).toBe(true);
+      expect(skipIf?.(contextFor({ 'x-internal-api-key': 'wrong' }, '10.0.0.5'))).toBe(true);
+      expect(skipIf?.(contextFor({}, '10.0.0.6'))).toBe(false);
+    });
+  });
 });
 
 @Controller('limited')

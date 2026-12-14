@@ -41,10 +41,14 @@ export function buildApiUrl(path: string, params?: ApiGetOptions['params']): str
 /** Server-side JSON GET against the KidSpot API with a hard timeout. */
 export async function apiGet<T = unknown>(path: string, options: ApiGetOptions = {}): Promise<T> {
   const { params, revalidate = 300, timeoutMs = API_TIMEOUT_MS } = options;
+  // Server-only secret (never NEXT_PUBLIC_) that exempts SSR calls from the API's per-IP rate limit.
+  const internalKey = process.env.INTERNAL_API_KEY;
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  if (internalKey) headers['x-internal-api-key'] = internalKey;
   let response: Response;
   try {
     response = await fetch(buildApiUrl(path, params), {
-      headers: { Accept: 'application/json' },
+      headers,
       signal: AbortSignal.timeout(timeoutMs),
       next: { revalidate },
     });

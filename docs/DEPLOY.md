@@ -236,7 +236,8 @@ Not: Resend'in alan adı doğrulaması ve Supabase SMTP ayarı alan adı hazır 
 | `TRUST_PROXY` | `1` (Railway önünde 1 proxy adımı var; **Doğrulayın**: değer proxy sayısıyla eşleşmeli). Yanlış değer hız sınırını bozar / IP sahteciliğine açar | **EVET** | Hayır |
 | `RATE_LIMIT_WINDOW_SECONDS` | `60` (varsayılan) | hayır | Hayır |
 | `RATE_LIMIT_MAX_REQUESTS` | `120` (varsayılan; IP ve rota başına) | hayır | Hayır |
-| `RATE_LIMIT_SKIP_IPS` | Boş bırakın (Vercel çıkış IP'leri sabit değildir) | hayır | Hayır |
+| `RATE_LIMIT_SKIP_IPS` | Boş bırakın: Vercel çıkış IP'leri sabit değildir, bu yüzden Vercel'de işe yaramaz (yerine `INTERNAL_API_KEY` kullanın) | hayır | Hayır |
+| `INTERNAL_API_KEY` | En az 32 karakterlik rastgele değer; kendiniz üretin (ör. `openssl rand -hex 32`). **Vercel'deki `INTERNAL_API_KEY` ile birebir aynı olmalı.** Bu değeri `x-internal-api-key` başlığında gönderen istekler (web'in sunucu tarafı istekleri) IP başına hız sınırına takılmaz. Boş veya 32 karakterden kısaysa bu muafiyet tamamen kapalıdır | **önerilir** (yoksa site kendi trafiğiyle 429 alabilir) | **EVET** |
 | `PURGE_JOB_ENABLED` | `true` (production'da zaten varsayılan açık; açıkça yazmak iyi olur). Günlük 03:30 kalıcı silme işi | önerilir | Hayır |
 | `LOG_LEVEL` | `info` | hayır | Hayır |
 | `SENTRY_DSN` | Sentry **API** projesinin DSN'i (boşsa Sentry kapalı) | önerilir | Gizli değil ama gereksiz paylaşmayın |
@@ -273,6 +274,7 @@ Not: Resend'in alan adı doğrulaması ve Supabase SMTP ayarı alan adı hazır 
 |---|---|---|---|
 | `NEXT_PUBLIC_SITE_URL` | `https://kidspot.app` (canonical, sitemap, Open Graph) | **EVET** | Hayır |
 | `NEXT_PUBLIC_API_URL` | `https://api.kidspot.app/api/v1` | **EVET** (yoksa varsayılan `localhost:3000`'dir; API'ye ulaşılamazsa site **örnek verilere** düşer) | Hayır |
+| `INTERNAL_API_KEY` | Railway'deki `INTERNAL_API_KEY` ile **birebir aynı** değer (≥32 karakter, ör. `openssl rand -hex 32`). **Asla `NEXT_PUBLIC_` önekiyle eklemeyin** (tarayıcıya sızar); yalnızca sunucu tarafında kullanılır. Vercel'de "Sensitive" işaretleyin | **önerilir** | **EVET** |
 | `NEXT_PUBLIC_SUPABASE_URL` | `https://<ref>.supabase.co` | **EVET** (boşsa giriş/kayıt "yakında" gösterir; CSP ve foto alan adı da buradan türer) | Hayır |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | anon/publishable key | **EVET** | Hayır (public) |
 | `NEXT_PUBLIC_AUTH_PROVIDERS` | boş (yalnızca e-posta/şifre) veya Supabase'te açtığınız sağlayıcılar: `google`, `apple` / `google,apple` | hayır | Hayır |
@@ -293,8 +295,10 @@ Not: Resend'in alan adı doğrulaması ve Supabase SMTP ayarı alan adı hazır 
       gömebilir.
 - [ ] **Domains** bölümünde `kidspot.app` (ve `www`) ekleyin; DNS kayıtları bölüm 2.1'dedir.
 - [ ] Hız sınırı notu: Vercel'in sunucu tarafı istekleri değişken IP'lerden gelir ve API'de IP başına
-      sınır uygulanır. Trafik arttığında "429" artarsa geliştiriciye bildirin (ISR/önbellek veya sabit çıkış IP'si
-      gerekebilir).
+      sınır uygulanır; çıkış IP'leri sabit olmadığından `RATE_LIMIT_SKIP_IPS` burada işe yaramaz. Bunun yerine
+      `INTERNAL_API_KEY`'i **Railway ve Vercel'de aynı değerle** tanımlayın; web bu anahtarı sunucu tarafı
+      isteklerinde gönderir ve API bu istekleri sınırlamaz. Değeri değiştirirseniz ikisini birlikte güncelleyip
+      ikisini de yeniden dağıtın.
 
 ### 2.5 Resend (e-posta)
 
