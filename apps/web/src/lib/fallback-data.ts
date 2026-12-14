@@ -72,6 +72,7 @@ type SeedVenue = Omit<
   | 'status'
   | 'categoryRatings'
   | 'city'
+  | 'version'
 > & { citySlug: string };
 
 const SEED: SeedVenue[] = [
@@ -668,6 +669,7 @@ export const FALLBACK_VENUES: readonly WebVenueDetail[] = SEED.map((seed, i) => 
     photos: [],
     status: 'published',
     categoryRatings,
+    version: 1,
   };
 });
 

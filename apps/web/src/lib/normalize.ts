@@ -154,6 +154,7 @@ export function normalizeVenueDetail(raw: unknown): WebVenueDetail {
     photos: normalizePhotos(r.photos),
     status: status === 'draft' || status === 'pending' || status === 'suspended' ? status : 'published',
     categoryRatings: normalizeCategoryRatings(r),
+    version: num(r.version) ?? 1,
   };
 }
 

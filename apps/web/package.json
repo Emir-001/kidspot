@@ -5,6 +5,7 @@
   "description": "KidSpot web (Next.js App Router)",
   "scripts": {
     "dev": "next dev --port 3001",
+    "prebuild": "tsc -p ../../packages/shared-types/tsconfig.json",
     "build": "next build",
     "start": "next start --port 3001",
     "lint": "eslint . && tsc --noEmit",
