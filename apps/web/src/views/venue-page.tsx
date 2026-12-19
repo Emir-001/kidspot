@@ -27,6 +27,7 @@ import { SampleDataNotice } from '@/components/sample-data-notice';
 import { VenueReviews } from '@/components/reviews/venue-reviews';
 import { VenueCard } from '@/components/venue-card';
 import { VenueMiniMap } from '@/components/venue-mini-map';
+import { VenueOwnerActions } from '@/components/venues/venue-owner-actions';
 import { VenuePhotoPlaceholder, VenueTypeIcon } from '@/components/venue-type-icon';
 import { getDictionary, type Dictionary, type Locale } from '@/i18n';
 import { routes } from '@/i18n/routes';
@@ -173,6 +174,11 @@ export async function VenuePage({ locale, slug }: { locale: Locale; slug: string
             {venue.isOutdoor && <li className="chip">{t.venue.outdoor}</li>}
           </ul>
         </div>
+        {source === 'api' && (
+          <div className="mt-4 empty:hidden">
+            <VenueOwnerActions locale={locale} slug={venue.slug} />
+          </div>
+        )}
       </header>
 
       <div className="mt-5 empty:hidden">

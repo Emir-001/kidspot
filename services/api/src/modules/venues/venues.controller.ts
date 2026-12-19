@@ -53,3 +53,16 @@ export class VenuesController {
     return this.venuesService.update(user, id, dto);
   }
 }
+
+/** Lives here (not in UsersController) because UsersModule cannot import VenuesModule. */
+@Controller('users/me/venues')
+@UseGuards(JwtAuthGuard)
+export class MyVenuesController {
+  constructor(private readonly venuesService: VenuesService) {}
+
+  /** The caller's venues in every status (draft/pending/published/suspended), max 100. */
+  @Get()
+  list(@CurrentUser() user: AuthenticatedUser) {
+    return this.venuesService.listMine(user);
+  }
+}

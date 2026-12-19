@@ -155,6 +155,8 @@ export function normalizeVenueDetail(raw: unknown): WebVenueDetail {
     status: status === 'draft' || status === 'pending' || status === 'suspended' ? status : 'published',
     categoryRatings: normalizeCategoryRatings(r),
     version: num(r.version) ?? 1,
+    // Server-side fetches are anonymous, so this is false on static pages; owners check it in the browser.
+    canEdit: r.canEdit === true,
   };
 }
 

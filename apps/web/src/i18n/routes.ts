@@ -17,7 +17,17 @@ interface LocaleRouteConfig {
   /** In-page anchors on the home page. */
   anchors: { cities: string; earlyAccess: string };
   /** Account pages (not indexed). */
-  pages: { signIn: string; signUp: string; account: string; admin: string; forgotPassword: string; resetPassword: string };
+  pages: {
+    signIn: string;
+    signUp: string;
+    account: string;
+    admin: string;
+    forgotPassword: string;
+    resetPassword: string;
+    addVenue: string;
+  };
+  /** Last segment of a venue's edit page (`/mekan/{slug}/duzenle`). */
+  editSegment: string;
   /** Privacy policy / terms of use path segments. */
   legal: { privacy: string; terms: string };
   /** Section ids inside the privacy policy that other pages deep-link to. */
@@ -37,7 +47,9 @@ const CONFIG: Record<Locale, LocaleRouteConfig> = {
       admin: 'yonetim',
       forgotPassword: 'sifremi-unuttum',
       resetPassword: 'sifre-yenile',
+      addVenue: 'mekan-ekle',
     },
+    editSegment: 'duzenle',
     legal: { privacy: 'gizlilik', terms: 'kullanim-kosullari' },
     privacyAnchors: { membership: 'uyelik', earlyAccess: 'erken-erisim', cookies: 'cerezler' },
   },
@@ -53,7 +65,9 @@ const CONFIG: Record<Locale, LocaleRouteConfig> = {
       admin: 'admin',
       forgotPassword: 'forgot-password',
       resetPassword: 'reset-password',
+      addVenue: 'add-venue',
     },
+    editSegment: 'edit',
     legal: { privacy: 'privacy', terms: 'terms' },
     privacyAnchors: { membership: 'account-data', earlyAccess: 'early-access', cookies: 'cookies' },
   },
@@ -82,10 +96,13 @@ export interface LocaleRoutes {
   resetPassword: string;
   /** Supabase email-confirmation / magic-link return URL. */
   authCallback: string;
+  /** Owner pages (not indexed, sign-in required). */
+  addVenue: string;
+  venueEdit: (slug: string) => string;
 }
 
 function build(locale: Locale): LocaleRoutes {
-  const { prefix, exploreSegment, venueSegment, anchors, pages, legal, privacyAnchors } = CONFIG[locale];
+  const { prefix, exploreSegment, venueSegment, anchors, pages, legal, privacyAnchors, editSegment } = CONFIG[locale];
   const home = prefix || '/';
   const homeAnchor = (id: string) => `${home}#${id}`;
   return {
@@ -107,6 +124,8 @@ function build(locale: Locale): LocaleRoutes {
     forgotPassword: `${prefix}/${pages.forgotPassword}`,
     resetPassword: `${prefix}/${pages.resetPassword}`,
     authCallback: `${prefix}/auth/callback`,
+    addVenue: `${prefix}/${pages.addVenue}`,
+    venueEdit: (slug) => `${prefix}/${venueSegment}/${slug}/${editSegment}`,
   };
 }
 
@@ -143,6 +162,9 @@ export function switchLocalePath(pathname: string, target: Locale): string {
   if (segments.length === 1 && segments[0] === from.legal.terms) return to.terms;
   if (segments.length === 2 && segments[0] === 'auth' && segments[1] === 'callback') return to.authCallback;
   if (segments.length === 2 && segments[0] === from.venueSegment) return to.venue(encodeURIComponent(segments[1]));
+  if (segments.length === 3 && segments[0] === from.venueSegment && segments[2] === from.editSegment) {
+    return to.venueEdit(encodeURIComponent(segments[1]));
+  }
   if (segments.length === 1) return to.city(encodeURIComponent(segments[0]));
   if (segments.length === 2) {
     const type = venueTypeFromSeoSlug(segments[1], source);

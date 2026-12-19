@@ -1,6 +1,6 @@
 /**
  * Authenticated (Supabase bearer token) calls to the KidSpot API from the
- * browser: profile sync, reviews, uploads, export and account deletion.
+ * browser: profile sync, reviews, owner venues, uploads, export and account deletion.
  * Errors follow `{ statusCode, message, error, code? }`.
  */
 import type { Review, User } from '@kidspot/shared-types';
@@ -8,6 +8,7 @@ import { API_URL } from './config';
 import { getAccessToken } from './supabase/client';
 import type { AuthSyncBody } from './auth/signup';
 import type { ReviewPhotoItem } from './types';
+import type { CreateVenueBody, UpdateVenueBody } from './venue-form';
 
 export type AccountErrorKind =
   | 'unauthenticated'
@@ -115,6 +116,16 @@ export const accountApi = {
   /** Report a review photo (409 `already_reported` when this user already did). */
   reportPhoto: (photoId: string, reason: ReportReason) =>
     request<unknown>(`/review-photos/${encodeURIComponent(photoId)}/report`, { method: 'POST', body: { reason } }),
+
+  /** Venues the user created, any status (`GET /users/me/venues`); parse with `myVenuesFromApi`. */
+  myVenues: () => request<unknown>('/users/me/venues'),
+  /** Venue detail with the viewer's token: owners/admins also get pending venues and `canEdit`. */
+  venueForViewer: (idOrSlug: string) => request<unknown>(`/venues/${encodeURIComponent(idOrSlug)}`),
+  /** New venue (`status: 'pending'` until an admin approves). */
+  createVenue: (body: CreateVenueBody) => request<unknown>('/venues', { method: 'POST', body }),
+  /** Changed fields + `version`; 409 `version_conflict` when someone saved first. */
+  updateVenue: (venueId: string, body: UpdateVenueBody) =>
+    request<unknown>(`/venues/${encodeURIComponent(venueId)}`, { method: 'PATCH', body }),
 
   /** Signed Storage upload ticket: PUT the file to `signedUrl`, then send `publicUrl` in `photos[]`. */
   photoUploadUrl: (venueId: string, contentType: string) =>

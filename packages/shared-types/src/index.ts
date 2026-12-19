@@ -107,6 +107,26 @@ export interface VenueDetail extends VenueSummary {
   categoryRatings: VenueCategoryRatings | null;
   /** Optimistic-locking counter; send it back in `PATCH /venues/:id` (stale -> 409 `version_conflict`). */
   version: number;
+  /** true when the signed-in viewer owns the venue or is an admin (may PATCH it); false for anonymous. */
+  canEdit: boolean;
+}
+
+/** One row of `GET /users/me/venues`: the caller's own venues, any status. */
+export interface MyVenueItem {
+  id: string;
+  slug: string;
+  name: string;
+  city: string;
+  venueType: VenueType;
+  status: VenueStatus;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** `GET /users/me/venues`: newest first, at most 100 items (no pagination). */
+export interface MyVenuesResponse {
+  items: MyVenueItem[];
 }
 
 /**

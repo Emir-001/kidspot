@@ -20,6 +20,9 @@ import type { UpdateVenueDto } from './dto/update-venue.dto';
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
+/** Upper bound of GET /users/me/venues (no pagination). */
+const MY_VENUES_LIMIT = 100;
+
 /** Search point as geography; uses the bound :lng / :lat parameters. */
 // Raw SQL (allowed): PostGIS point constructor.
 const SEARCH_POINT = 'ST_SetSRID(ST_MakePoint(:lng, :lat), 4326)::geography';
@@ -276,6 +279,16 @@ export class VenuesService {
     const lookupKey = isUuid ? idOrSlug.toLowerCase() : idOrSlug;
 
     const qb = this.venues().createQueryBuilder('v');
+    // Signed-in viewers only: anonymous requests skip the admin sub-query entirely.
+    const isAdmin = viewerId
+      ? qb
+          .subQuery()
+          .select('1')
+          .from(User, 'a')
+          .where('a.id = :viewerId')
+          .andWhere('a.role = :admin')
+          .getQuery()
+      : null;
     selectAs(qb, {
       ...VENUE_COLUMNS,
       description: 'v.description',
@@ -289,19 +302,13 @@ export class VenuesService {
       is_accessible: 'v.isAccessible',
       version: 'v.version',
       is_open_now: isOpenNow(qb),
+      ...(isAdmin ? { can_edit: `(v.ownerUserId = :viewerId OR EXISTS ${isAdmin})` } : {}),
     })
       .where(isUuid ? 'v.id = :key' : 'v.slug = :key', { key: lookupKey })
       .andWhere(
         new Brackets((visible) => {
           visible.where('v.status = :published', { published: 'published' });
-          if (viewerId) {
-            const isAdmin = qb
-              .subQuery()
-              .select('1')
-              .from(User, 'a')
-              .where('a.id = :viewerId')
-              .andWhere('a.role = :admin')
-              .getQuery();
+          if (isAdmin) {
             visible.orWhere(
               new Brackets((hidden) =>
                 hidden.where('v.status IN (:...hiddenStatuses)').andWhere(
@@ -395,6 +402,41 @@ export class VenuesService {
         : null,
       // Optimistic-locking counter: send it back unchanged in PATCH /venues/:id.
       version: row.version,
+      // Owner or admin (same rule as PATCH /venues/:id); always false for anonymous viewers.
+      canEdit: row.can_edit === true,
+    };
+  }
+
+  /** The caller's own venues in every status, newest first (GET /users/me/venues). */
+  async listMine(user: AuthenticatedUser) {
+    const venues = await this.venues().find({
+      select: {
+        id: true,
+        slug: true,
+        name: true,
+        city: true,
+        venueType: true,
+        status: true,
+        version: true,
+        createdAt: true,
+        updatedAt: true,
+      },
+      where: { ownerUserId: user.id },
+      order: { createdAt: 'DESC', id: 'DESC' },
+      take: MY_VENUES_LIMIT,
+    });
+    return {
+      items: venues.map((venue) => ({
+        id: venue.id,
+        slug: venue.slug,
+        name: venue.name,
+        city: venue.city,
+        venueType: venue.venueType,
+        status: venue.status,
+        version: venue.version,
+        createdAt: venue.createdAt.toISOString(),
+        updatedAt: venue.updatedAt.toISOString(),
+      })),
     };
   }
 

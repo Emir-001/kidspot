@@ -18,6 +18,7 @@ import { AuthComingSoon } from '../auth/auth-states';
 import { OnboardingForm } from '../auth/onboarding-form';
 import { useAuth } from '../auth/use-auth';
 import { ChangePasswordSection } from './change-password';
+import { MyVenuesSection, VenueResultNotice } from './my-venues';
 
 type Load<T> = { kind: 'loading' } | { kind: 'ready'; data: T } | { kind: 'error'; reason: AccountErrorKind };
 
@@ -180,6 +181,7 @@ export function AccountView({ locale }: { locale: Locale }) {
     <div className="space-y-8">
       <Suspense fallback={null}>
         <PasswordUpdatedNotice message={a.passwordChanged} />
+        <VenueResultNotice locale={locale} />
       </Suspense>
       {/* Profile ---------------------------------------------------------- */}
       <section aria-labelledby={`${ids}-profile`} className="card p-5 sm:p-6">
@@ -207,6 +209,8 @@ export function AccountView({ locale }: { locale: Locale }) {
           </div>
         </dl>
       </section>
+
+      <MyVenuesSection locale={locale} />
 
       <ChangePasswordSection locale={locale} />
 

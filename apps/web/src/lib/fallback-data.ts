@@ -73,6 +73,7 @@ type SeedVenue = Omit<
   | 'categoryRatings'
   | 'city'
   | 'version'
+  | 'canEdit'
 > & { citySlug: string };
 
 const SEED: SeedVenue[] = [
@@ -670,6 +671,8 @@ export const FALLBACK_VENUES: readonly WebVenueDetail[] = SEED.map((seed, i) => 
     status: 'published',
     categoryRatings,
     version: 1,
+    // Sample venues are never editable.
+    canEdit: false,
   };
 });
 

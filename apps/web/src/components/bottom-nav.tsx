@@ -23,7 +23,7 @@ export function activeBottomTab(pathname: string | null, view: ExploreView, loca
   if (pathname === r.home) return 'home';
   if (pathname === r.explore) return view === 'map' ? 'map' : 'explore';
   if (pathname.startsWith(`${r.venue('')}`)) return 'explore';
-  const accountPages = [r.account, r.signIn, r.signUp, r.forgotPassword, r.resetPassword, r.admin, r.authCallback];
+  const accountPages = [r.account, r.signIn, r.signUp, r.forgotPassword, r.resetPassword, r.admin, r.authCallback, r.addVenue];
   if (accountPages.includes(pathname)) return 'account';
   return null;
 }

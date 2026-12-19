@@ -4,7 +4,7 @@ import { withNext } from '@/lib/auth/next-path';
 import { updateSession } from '@/lib/supabase/server';
 
 /**
- * Account and admin pages only: refresh the Supabase session cookies and send signed-out
+ * Account, admin and venue-owner (add/edit venue) pages only: refresh the Supabase session cookies and send signed-out
  * visitors to sign-in (an optimistic check; the API enforces auth itself).
  * Public, statically cached pages never run through here.
  */
@@ -19,5 +19,14 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/hesap', '/en/account', '/yonetim', '/en/admin'],
+  matcher: [
+    '/hesap',
+    '/en/account',
+    '/yonetim',
+    '/en/admin',
+    '/mekan-ekle',
+    '/en/add-venue',
+    '/mekan/:slug/duzenle',
+    '/en/venue/:slug/edit',
+  ],
 };
