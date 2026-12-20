@@ -36,6 +36,8 @@ ENV NODE_ENV=production \
 WORKDIR /app/services/api
 
 COPY --from=prod-deps --chown=node:node /app/node_modules /app/node_modules
+# npm nests some api deps (e.g. @nestjs/typeorm) under the workspace when versions conflict.
+COPY --from=prod-deps --chown=node:node /app/services/api/node_modules /app/services/api/node_modules
 COPY --from=build --chown=node:node /app/packages/shared-types/package.json /app/packages/shared-types/package.json
 COPY --from=build --chown=node:node /app/packages/shared-types/dist /app/packages/shared-types/dist
 COPY --from=build --chown=node:node /app/services/api/package.json ./package.json
